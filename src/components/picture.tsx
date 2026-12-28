@@ -1,0 +1,91 @@
+import { LinkBreak } from "@phosphor-icons/react";
+import { useEffect, useState } from "react";
+import { pictureOf, type Asset } from "@/lib/api";
+import { colorOf, hasPicture, KIND_INFO } from "@/lib/kinds";
+import { cn } from "@/lib/utils";
+import { useLibraries } from "@/stores/libraries";
+
+/** Files that no picture can be made of, so that nobody asks twice. */
+const failed = new Set<string>();
+/** After a scan it is worth another try: a disk may be back. */
+export const tryPicturesAgain = () => failed.clear();
+/** Tiles that only fly by while scrolling do not ask for a picture. */
+const SETTLED = 70;
+/** Up to this many pixels a picture is likely pixel art or data, where each pixel should be seen. */
+const TINY = 64;
+
+interface Props {
+  asset: Asset;
+  side: 320 | 1280;
+  /** How large the icon is where there is no picture. */
+  icon?: number;
+  className?: string;
+  /** The file is there, but no picture could be made of it. */
+  onFail?: () => void;
+}
+
+/** The picture of an asset, or the sign of its category. */
+export function Picture({ asset, side, icon = 40, className, onFail }: Props) {
+  const source = pictureOf(asset, side);
+  const possible = hasPicture(asset.format) && !failed.has(source);
+  const [settled, setSettled] = useState(false);
+  // The address that was loaded or failed last, so a new one starts from nothing.
+  const [loaded, setLoaded] = useState("");
+  const [broken, setBroken] = useState("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), SETTLED);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const version = useLibraries((now) => now.version);
+  useEffect(() => setBroken(""), [version]);
+  const known = failed.has(source);
+  useEffect(() => {
+    if (known) onFail?.();
+    // Only when the picture is another one, not when the callback is.
+  }, [known, source]);
+
+  if (!possible || broken === source) {
+    const { icon: Sign } = KIND_INFO[asset.kind];
+    return (
+      <div className={cn("flex size-full flex-col items-center justify-center gap-1.5", className)}>
+        {asset.missing && side === 320 ? (
+          <LinkBreak size={icon} weight="duotone" className="text-ink-3" />
+        ) : (
+          <Sign size={icon} weight="duotone" style={{ color: colorOf(asset.kind) }} />
+        )}
+      </div>
+    );
+  }
+  // The picture gets its own shape, so that the checkers are only behind it and not beside it.
+  const shape =
+    asset.width && asset.height
+      ? { aspectRatio: `${asset.width} / ${asset.height}`, width: `min(100cqw, 100cqh * ${asset.width / asset.height})` }
+      : { width: "100%", height: "100%" };
+  const tiny = Math.max(asset.width ?? TINY + 1, asset.height ?? 0) <= TINY;
+  return (
+    <div className={cn("flex size-full items-center justify-center [container-type:size]", className)}>
+      {settled && (
+        <img
+          src={source}
+          alt=""
+          draggable={false}
+          onLoad={() => setLoaded(source)}
+          onError={() => {
+            failed.add(source);
+            setBroken(source);
+            onFail?.();
+          }}
+          style={shape}
+          className={cn(
+            "min-h-px min-w-px object-contain transition-opacity duration-150",
+            tiny && "[image-rendering:pixelated]",
+            loaded === source ? "checkered opacity-100" : "opacity-0",
+          )}
+        />
+      )}
+    </div>
+  );
+}
+

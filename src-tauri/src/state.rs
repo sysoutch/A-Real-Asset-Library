@@ -1,0 +1,83 @@
+//! What the running app holds on to.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use quarry_core::watch::Watcher;
+use quarry_core::{database, libraries, settings, Result};
+use rusqlite::Connection;
+use tauri::AppHandle;
+
+use crate::folders::Folders;
+use crate::pictures::Workers;
+use crate::scanner::Scanner;
+
+const WATCH: &str = "watch";
+
+pub struct App {
+    pub folders: Folders,
+    pub scanner: Arc<Scanner>,
+    pub workers: Workers,
+    db: Mutex<Connection>,
+    watcher: Mutex<Watcher>,
+}
+
+impl App {
+    pub fn start(handle: &AppHandle) -> std::result::Result<Self, Box<dyn std::error::Error>> {
+        let folders = Folders::new(handle)?;
+        let db = database::open(&folders.database())?;
+        let scanner = Scanner::start(handle.clone(), folders.database());
+        let on_change = scanner.clone();
+        let app = Self {
+            workers: Workers::start(folders.clone()),
+            folders,
+            db: Mutex::new(db),
+            watcher: Mutex::new(Watcher::new(move |root| on_change.add(root, false))),
+            scanner,
+        };
+        app.renew_watches()?;
+        Ok(app)
+    }
+
+    /// The connection of the commands. The scanner has its own, so a scan does
+    /// not hold this one up.
+    pub fn db(&self) -> MutexGuard<'_, Connection> {
+        self.db.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn roots(&self) -> Result<Vec<(i64, PathBuf)>> {
+        let libraries = libraries::all(&self.db())?;
+        let roots = libraries.into_iter().flat_map(|library| library.roots);
+        Ok(roots.map(|root| (root.id, PathBuf::from(root.path))).collect())
+    }
+
+    /// Finds what changed while Quarry was closed.
+    pub fn scan_all_at_start(&self) {
+        for (id, _) in self.roots().unwrap_or_default() {
+            self.scanner.add(id, false);
+        }
+    }
+
+    pub fn is_watching(&self) -> Result<bool> {
+        Ok(settings::get(&self.db(), WATCH)?.as_deref() != Some("off"))
+    }
+
+    pub fn set_watching(&self, on: bool) -> Result<()> {
+        settings::set(&self.db(), WATCH, if on { "on" } else { "off" })?;
+        self.renew_watches()
+    }
+
+    /// Call this after folders were added, moved or removed.
+    pub fn renew_watches(&self) -> Result<()> {
+        let roots = match self.is_watching()? {
+            true => self.roots()?,
+            false => Vec::new(),
+        };
+        let mut watcher = self.watcher.lock().unwrap_or_else(PoisonError::into_inner);
+        // A folder that cannot be watched is still scanned at each start.
+        for error in watcher.set(&roots) {
+            eprintln!("{error}");
+        }
+        Ok(())
+    }
+}

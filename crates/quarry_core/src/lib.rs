@@ -1,0 +1,30 @@
+//! Libraries of 3D assets: what is on disk, what it is, and how to find it.
+//!
+//! This crate only reads the user's files. It writes its own database and its
+//! own picture cache, nothing else.
+
+pub mod assets;
+pub mod database;
+mod error;
+pub mod formats;
+pub mod identify;
+pub mod libraries;
+pub mod scan;
+pub mod settings;
+pub mod thumbs;
+pub mod watch;
+mod words;
+
+pub use error::{Error, Result};
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Milliseconds since 1970. Times before that become 0.
+pub(crate) fn milliseconds(time: SystemTime) -> i64 {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as i64)
+}
+
+pub(crate) fn now() -> i64 {
+    milliseconds(SystemTime::now())
+}

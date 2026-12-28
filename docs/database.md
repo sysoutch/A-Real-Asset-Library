@@ -1,0 +1,41 @@
+# Database
+
+SQLite with WAL, foreign keys on. `PRAGMA user_version` is the schema version. Each version is one file in
+`crates/quarry_core/migrations`. A table arrives with the phase that uses it, so there are no empty tables that pretend
+to be features. The whole plan is here so that later parts fit.
+
+## Now (version 1)
+
+| Table | What it holds |
+| --- | --- |
+| `libraries` | Name |
+| `roots` | A folder of a library: path, whether it can be reached, last scan |
+| `files` | One physical file: path below its root, size, time, format, picture size, whether the content fits the ending, whether it is missing |
+| `file_refs` | A file names another one (glTF → image), also if that one does not exist |
+| `assets` | What the user sees: name, category found, category chosen by the user, primary file, folder, sizes |
+| `asset_files` | Which files belong to an asset, and as what. A texture can belong to several |
+| `asset_search` | FTS5: words of the name, the folder and the format |
+| `scans`, `scan_problems` | Scan history, and files that made trouble |
+| `settings` | Key and value |
+
+`assets.kind` is a generated column: the user's choice if there is one, else what was found. Filters use it, and a new scan
+never overwrites the user's choice.
+
+## Later
+
+| Phase | Tables |
+| --- | --- |
+| 2 | `materials` (asset, workflow, normal direction, tiling), `texture_maps` (material, file, map type, channel, found or set by hand, how sure), `metadata` (asset, key, value, number), `files.hash` for duplicates |
+| 3 | `thumbnails` (asset, camera, light, version). Pictures made from files need no table, their cache name says it all |
+| 4 | `tags`, `asset_tags`, `collections` (with parent and project), `collection_assets`, `favorites`, `notes` |
+| 5 | `engine_installations`, `engine_projects`, `project_assets` (asset, project, target path, source hash, written hash, options), `import_jobs`, `import_history`, `compatibility` (asset, integration, version, findings) |
+| 7 | `embeddings` (asset, model, kind, vector) |
+
+```
+libraries 1─* roots 1─* files *─* assets 1─1 materials 1─* texture_maps *─1 files
+                                  assets *─* collections, tags
+                                  assets *─* engine_projects   (project_assets)
+```
+
+Engine facts are never columns of `assets`. They refer to it from tables of their own, so an integration can be removed
+without touching the library.

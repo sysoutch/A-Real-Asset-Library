@@ -1,0 +1,110 @@
+# Architecture
+
+Quarry is a desktop app that keeps an index of 3D assets on the user's disks. The files stay where they are. Everything
+that Quarry knows lives in its own database, which can be deleted and built again from the files.
+
+```
+┌ React (src/) ─────────────────────────────────────────────┐
+│ views and components → stores → api.ts (typed commands)   │
+└───────────────┬──────────────── ▲ ────────────────────────┘
+     commands   │                 │ events, thumb:// pictures
+┌ src-tauri ────▼─────────────────┴─────────────────────────┐
+│ commands, events, jobs, picture protocol, window          │
+└───────────────┬───────────────────────────────────────────┘
+┌ crates/quarry_core ─▼──────────────────────────────────────┐
+│ libraries  scan  identify  assets (search)  thumbs  watch  │
+│ SQLite + FTS5                                              │
+└───────────────▲───────────────────────────────────────────┘
+┌ crates/quarry_integrations (phase 5) ──────────────────────┐
+│ trait Integration ← a_real_engine, blender, unreal, unity  │
+└────────────────────────────────────────────────────────────┘
+```
+
+Rules that keep it modular:
+
+- `quarry_core` has no Tauri and no engine names in it. It is tested with `cargo test`, without a window.
+- `src-tauri` has no logic of its own. A command opens the database, calls the core and returns the answer.
+- Integrations depend on the core, never the other way round.
+- The interface reaches the backend only through `src/lib/api.ts`.
+
+## Folders
+
+```
+crates/quarry_core/        the core
+  migrations/              SQL, one file per schema version
+  src/formats.rs           table of known formats, and how their first bytes look
+  src/identify.rs          file → format, category, picture size, references
+  src/scan/                walking, comparing, storing, grouping
+  src/libraries.rs         libraries and their folders
+  src/assets.rs            lists, search, counts, details
+  src/thumbs.rs            pictures from pictures, with a cache
+  src/watch.rs             changes on disk
+  tests/                   whole scans of real folders
+crates/quarry_integrations/   phase 5
+src-tauri/                 the app
+src/                       the interface
+  components/ui/           shadcn/ui parts, in Quarry's own look
+  features/                sidebar, browser, inspector, libraries, settings
+  stores/  lib/
+docs/
+```
+
+## Scanning
+
+A **library** has a name and any number of **folders**. A scan works on one folder:
+
+1. **Walk** it. Hidden folders, `node_modules`, `$RECYCLE.BIN` and the like are skipped, links are not followed (they can
+   go in circles). A folder that cannot be read is written down and the walk goes on.
+2. **Compare** size and time of change with the database. What is the same is not opened again. This makes the second scan fast.
+3. **Identify** new and changed files on all cores but one: format by ending, checked against the first bytes;
+   width and height from the header; files that it refers to (glTF buffers and images, OBJ → MTL → images).
+4. **Store** in batches. Each batch is one transaction, so stopping a scan keeps what was found and never leaves half a file.
+5. **Mark missing**. Files that are gone stay in the index, marked, so that tags and collections survive an
+   unplugged disk. Files below a folder that could not be read are left as they were. If the whole folder is gone,
+   it is marked offline and nothing else changes.
+6. **Group** files into assets, and renew the search index.
+
+Scans run one after the other in a thread of their own, report progress ten times a second and can be stopped. Folders are
+watched while the app runs, and a change starts the same scan two seconds after it got quiet.
+
+### From files to assets
+
+An asset has one **primary file** and any number of others with a role (buffer, texture, material). In phase 1, files
+belong together when one names the other. Phase 2 adds PBR sets, which belong together by name. An asset is recognized
+again by its primary file, so ids stay the same between scans.
+
+## Interface
+
+- The list of assets is a list of ids, already filtered and sorted by SQLite. Rows are fetched for what is on the
+  screen. Fifty thousand ids are about 300 KB, and selecting a range needs no question to the backend.
+- The grid is virtual: only visible tiles exist.
+- Pictures come through a protocol of their own (`thumb://`), made on demand, cached on disk, with a limit on how many are
+  made at once.
+
+## Errors
+
+The core has one error type with a **kind** and a sentence for people. Commands pass both on. Problems with single files never
+stop a scan: they are counted and listed.
+
+## AI, later
+
+A `Embedder` trait (text or picture → vector) with a local model behind it, off until switched on. Vectors go into
+`embeddings` with the name of their model, so that changing the model does not mix them. Nothing else depends on it.
+
+## Dependencies and limits
+
+| Part | Choice | Limit |
+| --- | --- | --- |
+| Shell | Tauri 2 | Uses WebView2 on Windows. Version 3 is in alpha and not used |
+| Database | SQLite, bundled, WAL | One writer at a time, so writes are short |
+| Search | FTS5 with prefixes | Finds beginnings of words in names, folders and formats, and any part of a name. `BrickWall_02` is split into its words first |
+| Pictures | `image` crate | No PSD, SVG, KTX2, HEIC. No DDS with BC7. They are listed without a picture |
+| Watching | `notify` | Network drives often do not report changes. Rescan works everywhere |
+| USD, BLEND, FBX | Listed and described | No open Rust reader is complete. Phase 3 uses three.js for FBX, OBJ, STL and USDZ; BLEND needs an installed Blender |
+| glTF compressed with Draco or KTX2 | Viewer can, some engines cannot | Decided by each integration |
+
+## Safety
+
+- Quarry never writes to, moves or deletes the user's files in phase 1. Removing a library removes the index only.
+- Later steps that write (import, conversion) write new files and ask before replacing one.
+- Nothing is sent anywhere. There is no account and no telemetry.

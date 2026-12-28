@@ -1,0 +1,174 @@
+/** Everything that the interface can ask the backend for. See src-tauri/src/commands.rs. */
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export const KINDS = [
+  "model", "material", "texture", "hdri", "decal", "scene", "animation", "audio", "reference",
+] as const;
+export type Kind = (typeof KINDS)[number];
+
+export type SortBy = "name" | "added" | "modified" | "size" | "pixels" | "kind";
+
+export interface Filter {
+  libraryId?: number;
+  rootId?: number;
+  folder?: string;
+  kind?: Kind;
+  formats?: string[];
+  text?: string;
+  minPixels?: number;
+  addedAfter?: number;
+  broken?: boolean;
+}
+
+export interface Root {
+  id: number;
+  libraryId: number;
+  path: string;
+  state: "new" | "ready" | "offline";
+  scannedAt: number | null;
+  assets: number;
+  missing: number;
+  problems: number;
+}
+
+export interface Library {
+  id: number;
+  name: string;
+  roots: Root[];
+  kinds: Partial<Record<Kind, number>>;
+}
+
+export interface Asset {
+  id: number;
+  name: string;
+  kind: Kind;
+  foundKind: Kind | null;
+  format: string;
+  formatLabel: string;
+  folder: string;
+  rootId: number;
+  size: number;
+  fileCount: number;
+  width: number | null;
+  height: number | null;
+  modified: number;
+  addedAt: number;
+  missing: boolean;
+  lostRefs: number;
+  /** The main file is empty, unreadable or not what its name says. */
+  faulty: boolean;
+}
+
+export interface AssetFile {
+  path: string;
+  role: "main" | "texture" | "buffer" | "material" | "part";
+  formatLabel: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+  content: "ok" | "unchecked" | "mismatch" | "empty" | "unreadable" | "cloud";
+  missing: boolean;
+}
+
+export interface Details extends Asset {
+  library: string;
+  root: string;
+  fullPath: string;
+  files: AssetFile[];
+  lost: string[];
+}
+
+export interface Counts {
+  kinds: Partial<Record<Kind, number>>;
+  formats: { id: string; label: string; count: number }[];
+}
+
+export interface Problem {
+  path: string;
+  message: string;
+}
+
+export interface ScanStatus {
+  current: {
+    rootId: number;
+    path: string;
+    progress: { stage: "looking" | "reading" | "sorting"; done: number; total: number };
+  } | null;
+  waiting: number[];
+}
+
+export interface ScanFinished {
+  rootId: number;
+  path: string;
+  summary: {
+    outcome: "finished" | "stopped" | "offline";
+    added: number;
+    changed: number;
+    missing: number;
+    unchanged: number;
+    problems: number;
+  } | null;
+  error: string | null;
+  asked: boolean;
+}
+
+export interface Storage {
+  folder: string;
+  database: number;
+  pictures: number;
+}
+
+export const api = {
+  libraries: () => invoke<Library[]>("libraries"),
+  createLibrary: (name: string) => invoke<number>("create_library", { name }),
+  renameLibrary: (id: number, name: string) => invoke<void>("rename_library", { id, name }),
+  removeLibrary: (id: number) => invoke<void>("remove_library", { id }),
+  addFolder: (libraryId: number, path: string) => invoke<number>("add_folder", { libraryId, path }),
+  removeFolder: (id: number) => invoke<void>("remove_folder", { id }),
+  moveFolder: (id: number, libraryId: number) => invoke<void>("move_folder", { id, libraryId }),
+  relocateFolder: (id: number, path: string) => invoke<void>("relocate_folder", { id, path }),
+  forgetMissing: (id: number) => invoke<number>("forget_missing", { id }),
+  scanProblems: (id: number) => invoke<Problem[]>("scan_problems", { id }),
+  subfolders: (id: number) => invoke<[string, number][]>("subfolders", { id }),
+  assetIds: (filter: Filter, sort: SortBy, descending: boolean) =>
+    invoke<number[]>("asset_ids", { filter, sort, descending }),
+  assets: (ids: number[]) => invoke<Asset[]>("assets", { ids }),
+  assetCounts: (filter: Filter) => invoke<Counts>("asset_counts", { filter }),
+  assetDetails: (id: number) => invoke<Details>("asset_details", { id }),
+  assetPaths: (ids: number[]) => invoke<string[]>("asset_paths", { ids }),
+  chooseKind: (ids: number[], kind: Kind | null) => invoke<void>("choose_kind", { ids, kind }),
+  startScan: (ids: number[], everything: boolean) => invoke<void>("start_scan", { ids, everything }),
+  stopScans: () => invoke<void>("stop_scans"),
+  scanStatus: () => invoke<ScanStatus>("scan_status"),
+  showInFolder: (id: number) => invoke<void>("show_in_folder", { id }),
+  openFile: (id: number) => invoke<void>("open_file", { id }),
+  showFolder: (id: number) => invoke<void>("show_folder", { id }),
+  storage: () => invoke<Storage>("storage"),
+  clearPictures: () => invoke<void>("clear_pictures"),
+  watching: () => invoke<boolean>("watching"),
+  setWatching: (on: boolean) => invoke<void>("set_watching", { on }),
+  windowReady: () => invoke<void>("window_ready"),
+};
+
+export const events = {
+  /** `true` if assets changed, `false` if only the time of the last scan did. */
+  librariesChanged: (then: (assets: boolean) => void) =>
+    listen<boolean>("libraries-changed", (event) => then(event.payload)),
+  scanStatus: (then: (status: ScanStatus) => void) =>
+    listen<ScanStatus>("scan-status", (event) => then(event.payload)),
+  scanFinished: (then: (scan: ScanFinished) => void) =>
+    listen<ScanFinished>("scan-finished", (event) => then(event.payload)),
+};
+
+/** The address of a picture of an asset. A changed file has another one. */
+export function pictureOf(asset: Pick<Asset, "id" | "modified">, side: 320 | 1280): string {
+  return `${convertFileSrc(String(asset.id), "thumb")}?side=${side}&v=${asset.modified}`;
+}
+
+/** Errors of the backend are objects with a sentence for people in them. */
+export function messageOf(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object" && "message" in error) return String(error.message);
+  return "Something went wrong.";
+}

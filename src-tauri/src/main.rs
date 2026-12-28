@@ -1,0 +1,76 @@
+// No console window next to the app.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod folders;
+mod pictures;
+mod scanner;
+mod state;
+
+use tauri::{Manager, RunEvent};
+
+use state::App;
+
+fn main() {
+    let result = tauri::Builder::default()
+        // Two copies would scan the same folders at the same time.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                window.unminimize().ok();
+                window.show().ok();
+                window.set_focus().ok();
+            }
+        }))
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let state = App::start(app.handle())?;
+            app.manage(state);
+            app.state::<App>().scan_all_at_start();
+            Ok(())
+        })
+        .register_asynchronous_uri_scheme_protocol("thumb", pictures::answer)
+        .invoke_handler(tauri::generate_handler![
+            commands::libraries,
+            commands::create_library,
+            commands::rename_library,
+            commands::remove_library,
+            commands::add_folder,
+            commands::remove_folder,
+            commands::move_folder,
+            commands::relocate_folder,
+            commands::forget_missing,
+            commands::scan_problems,
+            commands::subfolders,
+            commands::asset_ids,
+            commands::assets,
+            commands::asset_counts,
+            commands::asset_details,
+            commands::asset_paths,
+            commands::choose_kind,
+            commands::start_scan,
+            commands::stop_scans,
+            commands::scan_status,
+            commands::show_in_folder,
+            commands::open_file,
+            commands::show_folder,
+            commands::storage,
+            commands::clear_pictures,
+            commands::watching,
+            commands::set_watching,
+            commands::window_ready,
+        ])
+        .build(tauri::generate_context!());
+    match result {
+        Ok(app) => app.run(|app, event| {
+            if let RunEvent::Exit = event {
+                app.state::<App>().scanner.stop();
+            }
+        }),
+        Err(error) => {
+            eprintln!("Quarry could not start: {error}");
+            std::process::exit(1);
+        }
+    }
+}

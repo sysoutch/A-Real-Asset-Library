@@ -1,0 +1,346 @@
+import { ArrowSquareOut, ArrowsOut, CaretDown, Copy, FolderOpen, LinkBreak } from "@phosphor-icons/react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Picture } from "@/components/picture";
+import { Notice } from "@/components/status";
+import { Strata } from "@/components/strata";
+import { Button } from "@/components/ui/button";
+import { Menu } from "@/components/ui/menu";
+import { Tooltip } from "@/components/ui/tooltip";
+import { KindChoices } from "@/features/browser/asset-menu";
+import { Resizer } from "@/features/shell/resizer";
+import { attempt, copyPaths, relocate } from "@/lib/actions";
+import { api, KINDS, type Asset, type AssetFile, type Details, type Kind } from "@/lib/api";
+import { countOf, formatAgo, formatCount, formatPixels, formatSize, formatTime } from "@/lib/format";
+import { colorOf, hasPicture, KIND_INFO } from "@/lib/kinds";
+import { clamp, cn } from "@/lib/utils";
+import { useBrowse, useRows } from "@/stores/browse";
+import { useDialogs } from "@/stores/dialogs";
+import { INSPECTOR, isInspectorOpen, useLayout } from "@/stores/layout";
+import { findRoot, useLibraries } from "@/stores/libraries";
+
+function Facts({ children }: { children: ReactNode }) {
+  return <dl className="grid grid-cols-[minmax(72px,auto)_1fr] gap-x-4 gap-y-1.5">{children}</dl>;
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  if (children === null || children === undefined) return null;
+  return (
+    <>
+      <dt className="text-ink-3">{label}</dt>
+      <dd className="data min-w-0 break-words text-ink select-text">{children}</dd>
+    </>
+  );
+}
+
+function Section({ title, end, children }: { title: string; end?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="border-t px-4 pt-3 pb-4">
+      <div className="mb-2 flex items-baseline justify-between">
+        <h3 className="font-semibold">{title}</h3>
+        {end && <span className="data text-xs text-ink-3">{end}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function KindButton({ assets, ids }: { assets: Asset[]; ids: number[] }) {
+  const first = assets[0]?.kind;
+  const same = first && assets.length === ids.length && assets.every((asset) => asset.kind === first);
+  const Sign = first && KIND_INFO[first].icon;
+  return (
+    <Menu
+      trigger={
+        <Button size="sm">
+          {same && Sign ? <Sign size={15} weight="fill" style={{ color: colorOf(first) }} /> : null}
+          {same ? KIND_INFO[first].one : "Set category"}
+          <CaretDown size={10} />
+        </Button>
+      }
+    >
+      <KindChoices assets={assets} ids={ids} />
+    </Menu>
+  );
+}
+
+const ROLES: Record<AssetFile["role"], string> = {
+  main: "Main file",
+  texture: "Texture",
+  buffer: "Geometry and animation",
+  material: "Materials",
+  part: "Part",
+};
+
+const CONTENT: Partial<Record<AssetFile["content"], string>> = {
+  empty: "This file is empty.",
+  mismatch: "What is in this file does not fit its ending. Other programs may refuse it.",
+  unreadable: "This file could not be read. Another program may have it open, or you may not be allowed to.",
+  cloud: "This file is only in the cloud. Open it once to bring it to this computer.",
+};
+
+function Files({ asset }: { asset: Details }) {
+  const total = asset.files.length + asset.lost.length;
+  if (total < 2) return null;
+  return (
+    <Section title="Files" end={formatCount(asset.files.length)}>
+      <ul className="flex flex-col gap-2">
+        {asset.files.map((file) => (
+          <li key={file.path} className="min-w-0">
+            <p title={file.path} className="data truncate font-medium select-text">{file.path.split("/").pop()}</p>
+            <p className="data flex justify-between gap-3 text-xs text-ink-3">
+              <span className="truncate">{ROLES[file.role]}</span>
+              <span className="shrink-0">{formatPixels(file.width, file.height) ?? formatSize(file.size)}</span>
+            </p>
+          </li>
+        ))}
+        {asset.lost.map((path) => (
+          <li key={path} className="flex min-w-0 gap-2">
+            <div className="min-w-0 flex-1">
+              <p title={path} className="data truncate font-medium text-ink-2 select-text">{path.split("/").pop()}</p>
+              <p title={path} className="data truncate text-xs text-warn">Not found in {path.split("/").slice(0, -1).join("/") || "the same folder"}</p>
+            </div>
+            <LinkBreak size={14} className="mt-0.5 shrink-0 text-warn" />
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+function One({ id }: { id: number }) {
+  const [asset, setAsset] = useState<Details | null>(null);
+  const [gone, setGone] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const version = useLibraries((now) => now.version);
+  const root = useLibraries((now) => findRoot(now.libraries, asset?.rootId));
+  useEffect(() => {
+    let current = true;
+    api.assetDetails(id).then(
+      (details) => {
+        if (!current) return;
+        setAsset(details);
+        setFailed(false);
+        setGone(false);
+      },
+      () => current && setGone(true),
+    );
+    return () => void (current = false);
+  }, [id, version]);
+
+  if (gone) return <p className="p-4 text-ink-3">This asset is not in the library any more.</p>;
+  // The one before stays until the new one is there, so nothing flickers.
+  if (!asset) return null;
+  const picture = hasPicture(asset.format) && !asset.missing;
+  const trouble = CONTENT[asset.files[0]?.content];
+  const look = () => useDialogs.getState().open({ name: "look", id: asset.id });
+  return (
+    <>
+      <div className="group relative">
+        <button
+          type="button"
+          disabled={!picture}
+          aria-label="View large"
+          onClick={look}
+          style={{ aspectRatio: asset.width && asset.height && !failed ? clamp(asset.width / asset.height, 1, 2.4) : 1.6 }}
+          className="block max-h-[42vh] w-full overflow-hidden bg-mat -outline-offset-2"
+        >
+          <Picture key={asset.id} asset={asset} side={1280} icon={88} onFail={() => setFailed(true)} />
+        </button>
+        {picture && (
+          <span aria-hidden className="pointer-events-none absolute right-3 bottom-3 flex size-7 items-center justify-center rounded-md bg-black/55 text-white opacity-0 transition-opacity group-hover:opacity-100">
+            <ArrowsOut size={15} />
+          </span>
+        )}
+      </div>
+      <div className="px-4 pt-3 pb-4">
+        <h2 className="text-base font-semibold break-words select-text">{asset.name}</h2>
+        <div className="mt-3 flex items-center gap-1">
+          <KindButton assets={[asset]} ids={[asset.id]} />
+          <div className="flex-1" />
+          <Tooltip text="Show in Explorer">
+            <Button variant="ghost" size="icon" aria-label="Show in Explorer" disabled={asset.missing} onClick={() => void attempt(() => api.showInFolder(asset.id))}>
+              <FolderOpen size={16} />
+            </Button>
+          </Tooltip>
+          <Tooltip text="Open in its program">
+            <Button variant="ghost" size="icon" aria-label="Open in its program" disabled={asset.missing} onClick={() => void attempt(() => api.openFile(asset.id))}>
+              <ArrowSquareOut size={16} />
+            </Button>
+          </Tooltip>
+          <Tooltip text="Copy path">
+            <Button variant="ghost" size="icon" aria-label="Copy path" onClick={() => void copyPaths([asset.id])}>
+              <Copy size={16} />
+            </Button>
+          </Tooltip>
+        </div>
+        <div className="mt-3 flex flex-col gap-2 empty:hidden">
+          {root?.state === "offline" && (
+            <Notice tone="warn" action={<Button size="sm" onClick={() => void relocate(root.id)}>Choose the folder…</Button>}>
+              The folder {root.path} cannot be reached. Connect its disk, or choose where it is now.
+            </Notice>
+          )}
+          {asset.missing && (
+            <Notice tone="danger">
+              This file is gone from its folder. If it comes back, Quarry finds it again. To take it off the list, choose
+              “Forget missing assets” in the menu of its folder.
+            </Notice>
+          )}
+          {!asset.missing && trouble && <Notice tone="warn">{trouble}</Notice>}
+          {!asset.missing && !trouble && failed && (
+            <Notice tone="warn">No picture could be made of this file. It may be damaged.</Notice>
+          )}
+          {!asset.missing && asset.lost.length > 0 && (
+            <Notice tone="warn">
+              {asset.lost.length === 1 ? "A file that this asset needs is" : `${asset.lost.length} files that this asset needs are`} missing. It may show up without some textures.
+            </Notice>
+          )}
+        </div>
+      </div>
+      <Section title="About">
+        <Facts>
+          <Fact label="Format">{asset.formatLabel}</Fact>
+          <Fact label="Resolution">{formatPixels(asset.width, asset.height)}</Fact>
+          <Fact label="Size">{formatSize(asset.size)}</Fact>
+          <Fact label="Changed">{formatTime(asset.modified)}</Fact>
+          <Fact label="Added">{formatTime(asset.addedAt)}</Fact>
+          <Fact label="Library">{asset.library}</Fact>
+          <Fact label="Place">{asset.fullPath}</Fact>
+        </Facts>
+      </Section>
+      <Files asset={asset} />
+    </>
+  );
+}
+
+function Several({ ids }: { ids: number[] }) {
+  const rows = useRows((now) => now.rows);
+  useEffect(() => useRows.getState().want(ids.slice(0, 2000)), [ids]);
+  const assets = ids.map((id) => rows.get(id)).filter((asset) => asset !== undefined);
+  const complete = assets.length === ids.length;
+  const kinds: Partial<Record<Kind, number>> = {};
+  for (const asset of assets) kinds[asset.kind] = (kinds[asset.kind] ?? 0) + 1;
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-1 p-4 pb-0">
+        {assets.slice(0, 9).map((asset) => (
+          <div key={asset.id} title={asset.name} className="aspect-square overflow-hidden rounded-sm bg-mat">
+            <Picture asset={asset} side={320} icon={28} />
+          </div>
+        ))}
+      </div>
+      <div className="px-4 pt-3 pb-4">
+        <h2 className="text-base font-semibold">{countOf(ids.length, "asset")} selected</h2>
+        <div className="mt-3 flex items-center gap-2">
+          <KindButton assets={assets} ids={ids} />
+          <Button size="sm" variant="ghost" onClick={() => void copyPaths(ids)}>
+            <Copy size={15} />
+            Copy paths
+          </Button>
+        </div>
+      </div>
+      {complete && (
+        <Section title="Categories" end={formatSize(assets.reduce((all, asset) => all + asset.size, 0))}>
+          <Layers kinds={kinds} />
+        </Section>
+      )}
+    </>
+  );
+}
+
+function Layers({ kinds, onChoose }: { kinds: Partial<Record<Kind, number>>; onChoose?: (kind: Kind) => void }) {
+  return (
+    <>
+      <Strata kinds={kinds} className="h-6" />
+      <ul className="mt-3 flex flex-col">
+        {KINDS.filter((kind) => kinds[kind]).map((kind) => {
+          const row = (
+            <>
+              <span style={{ background: colorOf(kind) }} className="size-2.5 rounded-[2px]" />
+              <span className="flex-1 text-left">{KIND_INFO[kind].many}</span>
+              <span className="data text-ink-2">{formatCount(kinds[kind]!)}</span>
+            </>
+          );
+          const style = "flex h-7 w-full items-center gap-2.5";
+          return (
+            <li key={kind}>
+              {onChoose ? (
+                <button type="button" onClick={() => onChoose(kind)} className={cn(style, "-mx-2 w-[calc(100%+16px)] rounded-md px-2 hover:bg-hover")}>
+                  {row}
+                </button>
+              ) : (
+                <div className={style}>{row}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+/** Nothing is selected, so it is about the place that is open. */
+function Overview() {
+  const libraries = useLibraries((now) => now.libraries);
+  const scope = useBrowse((now) => now.scope);
+  const counts = useBrowse((now) => now.counts);
+  const library = libraries?.find((library) => library.id === scope.libraryId);
+  const root = findRoot(libraries, scope.rootId);
+  if (!libraries || libraries.length === 0 || !counts) return null;
+  const roots = root ? [root] : (library ? [library] : libraries).flatMap((library) => library.roots);
+  const title = scope.folder?.split("/").pop() ?? root?.path ?? library?.name ?? "All libraries";
+  const last = Math.max(0, ...roots.map((root) => root.scannedAt ?? 0));
+  const offline = roots.filter((root) => root.state === "offline");
+  return (
+    <>
+      <div className="px-4 pt-4 pb-4">
+        <h2 className="text-base font-semibold break-words">{title}</h2>
+        <p className="text-ink-3">{countOf(counts.all, "asset")}</p>
+        {counts.all > 0 && (
+          <div className="mt-4">
+            <Layers kinds={counts.kinds} onChoose={(kind) => useBrowse.getState().show(kind)} />
+          </div>
+        )}
+      </div>
+      {offline.length > 0 && (
+        <div className="flex flex-col gap-2 px-4 pb-4">
+          {offline.map((root) => (
+            <Notice key={root.id} tone="warn" action={<Button size="sm" onClick={() => void relocate(root.id)}>Choose the folder…</Button>}>
+              The folder {root.path} cannot be reached. Connect its disk, or choose where it is now.
+            </Notice>
+          ))}
+        </div>
+      )}
+      <Section title="Folders" end={last > 0 ? `Scanned ${formatAgo(last)}` : undefined}>
+        <ul className="flex flex-col gap-1.5">
+          {roots.map((root) => (
+            <li key={root.id} className="flex items-baseline justify-between gap-3">
+              <span className="data min-w-0 break-words text-ink-2 select-text">{root.path}</span>
+              <span className="data shrink-0 text-ink-3">{formatCount(root.assets)}</span>
+            </li>
+          ))}
+        </ul>
+        {roots.length === 0 && <p className="text-ink-3">This library has no folders yet.</p>}
+      </Section>
+    </>
+  );
+}
+
+export function Inspector() {
+  const open = useLayout(isInspectorOpen);
+  const width = useLayout((now) => now.inspectorWidth);
+  const selected = useBrowse((now) => now.selected);
+  const empty = useLibraries((now) => !now.libraries?.length);
+  // Before there is a library, there is nothing to tell.
+  if (!open || empty) return null;
+  const ids = [...selected];
+  return (
+    <aside aria-label="Details" style={{ width }} className="relative shrink-0 bg-panel">
+      <div className="h-full overflow-x-hidden overflow-y-auto">
+        {ids.length === 0 && <Overview />}
+        {ids.length === 1 && <One id={ids[0]} />}
+        {ids.length > 1 && <Several ids={ids} />}
+      </div>
+      <Resizer side="left" label="Width of the details" width={width} {...INSPECTOR} onChange={(inspectorWidth) => useLayout.getState().set({ inspectorWidth })} />
+    </aside>
+  );
+}

@@ -1,0 +1,152 @@
+@import "tailwindcss";
+@import "@fontsource-variable/instrument-sans/wdth.css";
+
+/*
+ * The frame of the app has no color of its own. What is in the library should be
+ * the only thing that has one, so that nobody judges a texture next to a blue panel.
+ * The categories are the exception: each has the color of a mineral.
+ */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #1a1a1b;
+  --panel: #222223;
+  --raised: #2c2c2e;
+  --hover: #313133;
+  --active: #3b3b3e;
+  --line: #3a3a3d;
+  --line-soft: #2d2d2f;
+  --ink: #ece9e2;
+  --ink-2: #b9b6af;
+  --ink-3: #918f89;
+  --chalk: #ece9e2;
+  --on-chalk: #1a1a1b;
+  --danger: #ef7f70;
+  --warn: #e6bf57;
+  --mat: #202021;
+  --shade: 0 12px 32px rgb(0 0 0 / 0.45), 0 2px 6px rgb(0 0 0 / 0.3);
+  --model: #7ea6ee;
+  --material: #d8935f;
+  --texture: #56bd8f;
+  --hdri: #e6bf57;
+  --decal: #e08fae;
+  --scene: #ab92e0;
+  --animation: #e2735f;
+  --audio: #53b9c4;
+  --reference: #a3a19b;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --ground: #e4e3e1;
+  --panel: #f1f0ee;
+  --raised: #ffffff;
+  --hover: #e4e3e0;
+  --active: #d6d5d1;
+  --line: #cbc9c5;
+  --line-soft: #dcdad7;
+  --ink: #201f1d;
+  --ink-2: #4b4945;
+  --ink-3: #686660;
+  --chalk: #262522;
+  --on-chalk: #f8f7f5;
+  --danger: #b3382a;
+  --warn: #8a6410;
+  --mat: #d9d8d5;
+  --shade: 0 12px 32px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.1);
+  --model: #3d6bc4;
+  --material: #a8602b;
+  --texture: #27805a;
+  --hdri: #97700f;
+  --decal: #b2496f;
+  --scene: #7355b8;
+  --animation: #b8422e;
+  --audio: #1d7d88;
+  --reference: #6b6963;
+}
+
+@theme inline {
+  --font-sans: "Instrument Sans Variable", "Segoe UI", sans-serif;
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
+  --color-active: var(--active);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-chalk: var(--chalk);
+  --color-on-chalk: var(--on-chalk);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+  --color-mat: var(--mat);
+  --shadow-float: var(--shade);
+  --text-xs: 11.5px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-lg: 17px;
+  --text-lg--line-height: 24px;
+  --text-xl: 24px;
+  --text-xl--line-height: 30px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --animate-pop: pop 130ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  --animate-fade: fade 130ms ease-out;
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.97); }
+  }
+  @keyframes fade {
+    from { opacity: 0; }
+  }
+}
+
+@layer base {
+  html, body, #root { height: 100%; overflow: hidden; }
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 18px;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    cursor: default;
+  }
+  * { border-color: var(--line-soft); }
+  button { cursor: default; }
+  :focus-visible { outline: 2px solid var(--chalk); outline-offset: 1px; }
+  ::selection { background: color-mix(in srgb, var(--chalk) 30%, transparent); }
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-thumb {
+    background: var(--active);
+    background-clip: content-box;
+    border: 3px solid transparent;
+    border-radius: 6px;
+  }
+  ::-webkit-scrollbar-thumb:hover { background-color: var(--ink-3); }
+  ::-webkit-scrollbar-corner { background: transparent; }
+}
+
+/* Numbers and file names: narrower, so that more of them fits. */
+@utility data {
+  font-stretch: 84%;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Behind pictures with holes in them. */
+@utility checkered {
+  background-color: var(--mat);
+  background-image: repeating-conic-gradient(color-mix(in srgb, var(--ink) 7%, transparent) 0 25%, transparent 0 50%);
+  background-size: 16px 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
