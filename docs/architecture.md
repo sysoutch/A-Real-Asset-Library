@@ -34,6 +34,10 @@ crates/quarry_core/        the core
   migrations/              SQL, one file per schema version
   src/formats.rs           table of known formats, and how their first bytes look
   src/identify.rs          file → format, category, picture size, references
+  src/models/              what is inside of glTF, FBX, OBJ, STL, PLY and BLEND
+  src/maps.rs              names of textures → what they are for
+  src/materials.rs         corrections of materials by hand
+  src/copies.rs            files with the same content
   src/scan/                walking, comparing, storing, grouping
   src/libraries.rs         libraries and their folders
   src/assets.rs            lists, search, counts, details
@@ -69,9 +73,19 @@ watched while the app runs, and a change starts the same scan two seconds after 
 
 ### From files to assets
 
-An asset has one **primary file** and any number of others with a role (buffer, texture, material). In phase 1, files
-belong together when one names the other. Phase 2 adds PBR sets, which belong together by name. An asset is recognized
-again by its primary file, so ids stay the same between scans.
+An asset has one **primary file** and any number of others with a role (buffer, texture, material). Files belong
+together when one names the other. An asset is recognized again by its primary file, so ids stay the same between scans.
+
+Textures that no model needs can make a **material**. `maps.rs` reads from a name what a texture is for, and
+what is left of the name is the name of the material: `Bark_1_Normal.png` and `Bark_1_AO.png` are "Bark_1". Two pictures
+are only a material if at least one of them makes no sense alone, so a sprite with its mask stays two textures. What
+the user says goes before names. The base color is the primary file. If it changes, the material keeps its id.
+
+### Duplicates
+
+After each scan, files that share their size with another get a sample of three places. Those with the same sample
+are read whole (BLAKE3). A library without duplicates so costs next to nothing. A material counts as a duplicate only if
+all of its maps are.
 
 ## Interface
 
@@ -100,7 +114,7 @@ A `Embedder` trait (text or picture → vector) with a local model behind it, of
 | Search | FTS5 with prefixes | Finds beginnings of words in names, folders and formats, and any part of a name. `BrickWall_02` is split into its words first |
 | Pictures | `image` crate | No PSD, SVG, KTX2, HEIC. No DDS with BC7. They are listed without a picture |
 | Watching | `notify` | Network drives often do not report changes. Rescan works everywhere |
-| USD, BLEND, FBX | Listed and described | No open Rust reader is complete. Phase 3 uses three.js for FBX, OBJ, STL and USDZ; BLEND needs an installed Blender |
+| USD, BLEND, FBX | FBX is counted, of BLEND the version and the picture inside are read, USD is only listed | No open Rust reader is complete. Phase 3 uses three.js for FBX, OBJ, STL and USDZ; BLEND needs an installed Blender |
 | glTF compressed with Draco or KTX2 | Viewer can, some engines cannot | Decided by each integration |
 
 ## Safety

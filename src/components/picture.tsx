@@ -1,7 +1,7 @@
 import { LinkBreak } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
-import { pictureOf, type Asset } from "@/lib/api";
-import { colorOf, hasPicture, KIND_INFO } from "@/lib/kinds";
+import { pictureOf, pictureOfFile, type Asset, type TextureMap } from "@/lib/api";
+import { colorOf, KIND_INFO } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 import { useLibraries } from "@/stores/libraries";
 
@@ -20,14 +20,17 @@ interface Props {
   /** How large the icon is where there is no picture. */
   icon?: number;
   className?: string;
+  /** One of its textures instead of the main one. */
+  texture?: TextureMap;
   /** The file is there, but no picture could be made of it. */
   onFail?: () => void;
 }
 
 /** The picture of an asset, or the sign of its category. */
-export function Picture({ asset, side, icon = 40, className, onFail }: Props) {
-  const source = pictureOf(asset, side);
-  const possible = hasPicture(asset.format) && !failed.has(source);
+export function Picture({ asset, side, icon = 40, className, texture, onFail }: Props) {
+  const source = texture ? pictureOfFile(texture, side) : pictureOf(asset, side);
+  const { width, height } = texture ?? asset;
+  const possible = asset.picture && !failed.has(source);
   const [settled, setSettled] = useState(false);
   // The address that was loaded or failed last, so a new one starts from nothing.
   const [loaded, setLoaded] = useState("");
@@ -60,10 +63,10 @@ export function Picture({ asset, side, icon = 40, className, onFail }: Props) {
   }
   // The picture gets its own shape, so that the checkers are only behind it and not beside it.
   const shape =
-    asset.width && asset.height
-      ? { aspectRatio: `${asset.width} / ${asset.height}`, width: `min(100cqw, 100cqh * ${asset.width / asset.height})` }
+    width && height
+      ? { aspectRatio: `${width} / ${height}`, width: `min(100cqw, 100cqh * ${width / height})` }
       : { width: "100%", height: "100%" };
-  const tiny = Math.max(asset.width ?? TINY + 1, asset.height ?? 0) <= TINY;
+  const tiny = Math.max(width ?? TINY + 1, height ?? 0) <= TINY;
   return (
     <div className={cn("flex size-full items-center justify-center [container-type:size]", className)}>
       {settled && (

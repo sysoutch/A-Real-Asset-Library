@@ -1,4 +1,4 @@
-import { ClockCounterClockwise, SquaresFour, WarningDiamond, type Icon } from "@phosphor-icons/react";
+import { ClockCounterClockwise, CopySimple, SquaresFour, WarningDiamond, type Icon } from "@phosphor-icons/react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Resizer } from "@/features/shell/resizer";
 import { KINDS } from "@/lib/api";
@@ -26,6 +26,7 @@ export const VIEWS: Entry[] = [
     color: colorOf(kind),
   })),
   { view: "recent", label: "Recently added", icon: ClockCounterClockwise },
+  { view: "copies", label: "Duplicates", icon: CopySimple },
   { view: "broken", label: "Needs attention", icon: WarningDiamond },
 ];
 
@@ -33,7 +34,7 @@ function ViewEntry({ view, label, icon: Sign, color, open }: Entry & { open: boo
   const active = useBrowse((now) => now.view === view);
   const count = useBrowse((now) => {
     if (!now.counts) return null;
-    if (view === "all" || view === "recent" || view === "broken") return now.counts[view];
+    if (view === "all" || view === "recent" || view === "copies" || view === "broken") return now.counts[view];
     return now.counts.kinds[view] ?? 0;
   });
   const button = (

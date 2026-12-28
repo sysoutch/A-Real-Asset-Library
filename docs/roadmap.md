@@ -5,8 +5,8 @@ A phase is done when its features work in the built app and its tests pass.
 | Phase | Contents | State |
 | --- | --- | --- |
 | 1 Foundation | App, database, libraries, scanning, identification, browser, search, pictures of image files | Done, 2026-12-29 |
-| 2 Asset intelligence | PBR sets with correction by hand, metadata of models, duplicates, pictures out of BLEND files, more filters | Next |
-| 3 3D viewer | three.js viewer for GLB and glTF first, then FBX, OBJ, STL, USDZ; materials on shapes; HDRI light; pictures of models | |
+| 2 Asset intelligence | PBR sets with correction by hand, metadata of models, duplicates, pictures out of BLEND files, more filters | Done, 2026-12-29 |
+| 3 3D viewer | three.js viewer for GLB and glTF first, then FBX, OBJ, STL, USDZ; materials on shapes; HDRI light; pictures of models | Next |
 | 4 Organization | Collections, favorites, tags, notes, export of collections, projects | |
 | 5 A Real Engine | Finding it, connecting projects, checks, model, texture, material and sky import, history, updates | Researched |
 | 6 Other programs | Blender first, then Unity and Unreal, then the others | Designed |

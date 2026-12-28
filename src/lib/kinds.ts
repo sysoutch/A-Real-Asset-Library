@@ -16,9 +16,3 @@ export const KIND_INFO: Record<Kind, { one: string; many: string; icon: Icon }> 
 };
 
 export const colorOf = (kind: Kind) => `var(--${kind})`;
-
-/** Formats that a picture can be made of so far. */
-const PICTURES = new Set([
-  "png", "jpg", "tiff", "exr", "hdr", "tga", "bmp", "webp", "dds", "gif",
-]);
-export const hasPicture = (format: string) => PICTURES.has(format);

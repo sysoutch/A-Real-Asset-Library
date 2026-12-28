@@ -1,48 +1,26 @@
-import { ArrowSquareOut, ArrowsOut, CaretDown, Copy, FolderOpen, LinkBreak } from "@phosphor-icons/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { ArrowSquareOut, ArrowsOut, CaretDown, Copy, FolderOpen, LinkBreak, Swatches } from "@phosphor-icons/react";
+import { useEffect, useState } from "react";
 import { Picture } from "@/components/picture";
 import { Notice } from "@/components/status";
 import { Strata } from "@/components/strata";
 import { Button } from "@/components/ui/button";
 import { Menu } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
-import { KindChoices } from "@/features/browser/asset-menu";
+import { canCombine, KindChoices } from "@/features/browser/asset-menu";
 import { Resizer } from "@/features/shell/resizer";
 import { attempt, copyPaths, relocate } from "@/lib/actions";
 import { api, KINDS, type Asset, type AssetFile, type Details, type Kind } from "@/lib/api";
-import { countOf, formatAgo, formatCount, formatPixels, formatSize, formatTime } from "@/lib/format";
-import { colorOf, hasPicture, KIND_INFO } from "@/lib/kinds";
+import { countOf, formatAgo, formatCount, formatPixels, formatSize, formatTime, lastPart } from "@/lib/format";
+import { colorOf, KIND_INFO } from "@/lib/kinds";
+import { commonName } from "@/lib/names";
 import { clamp, cn } from "@/lib/utils";
 import { useBrowse, useRows } from "@/stores/browse";
 import { useDialogs } from "@/stores/dialogs";
 import { INSPECTOR, isInspectorOpen, useLayout } from "@/stores/layout";
 import { findRoot, useLibraries } from "@/stores/libraries";
-
-function Facts({ children }: { children: ReactNode }) {
-  return <dl className="grid grid-cols-[minmax(72px,auto)_1fr] gap-x-4 gap-y-1.5">{children}</dl>;
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  if (children === null || children === undefined) return null;
-  return (
-    <>
-      <dt className="text-ink-3">{label}</dt>
-      <dd className="data min-w-0 break-words text-ink select-text">{children}</dd>
-    </>
-  );
-}
-
-function Section({ title, end, children }: { title: string; end?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="border-t px-4 pt-3 pb-4">
-      <div className="mb-2 flex items-baseline justify-between">
-        <h3 className="font-semibold">{title}</h3>
-        {end && <span className="data text-xs text-ink-3">{end}</span>}
-      </div>
-      {children}
-    </section>
-  );
-}
+import { Maps } from "./maps";
+import { Model } from "./model";
+import { Fact, Facts, Section } from "./parts";
 
 function KindButton({ assets, ids }: { assets: Asset[]; ids: number[] }) {
   const first = assets[0]?.kind;
@@ -80,7 +58,8 @@ const CONTENT: Partial<Record<AssetFile["content"], string>> = {
 
 function Files({ asset }: { asset: Details }) {
   const total = asset.files.length + asset.lost.length;
-  if (total < 2) return null;
+  // Textures of a material are listed with what they are for.
+  if (total < 2 || asset.textures.length > 0) return null;
   return (
     <Section title="Files" end={formatCount(asset.files.length)}>
       <ul className="flex flex-col gap-2">
@@ -107,10 +86,57 @@ function Files({ asset }: { asset: Details }) {
   );
 }
 
+function Copies({ asset }: { asset: Details }) {
+  if (asset.copies.length === 0) return null;
+  return (
+    <Section title="Identical files" end={formatCount(asset.copies.length)}>
+      <ul className="-mx-1.5 flex flex-col">
+        {asset.copies.map((copy) => (
+          <li key={copy.id} className="flex items-center gap-1">
+            <button type="button" title={copy.fullPath} onClick={() => useBrowse.getState().reveal(copy.id)} className="min-w-0 flex-1 rounded-md px-1.5 py-1 text-left hover:bg-hover">
+              <span className="data block truncate font-medium">{lastPart(copy.fullPath)}</span>
+              <span className="data block truncate text-xs text-ink-3 [direction:rtl]"><bdi>{copy.fullPath.slice(0, -lastPart(copy.fullPath).length - 1)}</bdi></span>
+            </button>
+            <Tooltip text="Show in Explorer">
+              <Button variant="ghost" size="icon" aria-label={`Show ${copy.name} in Explorer`} onClick={() => void attempt(() => api.showInFolder(copy.id))}>
+                <FolderOpen size={16} />
+              </Button>
+            </Tooltip>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+/** What copies cost, for the view that shows them. */
+function Spare() {
+  const ids = useBrowse((now) => now.ids);
+  const [spare, setSpare] = useState<[number, number] | null>(null);
+  useEffect(() => {
+    let current = true;
+    void api.spareCopies(ids ?? []).then((found) => current && setSpare(found), () => {});
+    return () => void (current = false);
+  }, [ids]);
+  if (!spare || spare[0] === 0) return null;
+  return (
+    <div className="px-4 pb-4">
+      <p className="data text-xl font-semibold">{formatSize(spare[1])}</p>
+      <p className="text-ink-2">
+        in {countOf(spare[0], "file")} that {spare[0] === 1 ? "is a copy" : "are copies"} of others. Quarry does not delete files. Use “Show in
+        Explorer” to look at them, and check first that no project needs them.
+      </p>
+    </div>
+  );
+}
+
 function One({ id }: { id: number }) {
   const [asset, setAsset] = useState<Details | null>(null);
   const [gone, setGone] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** The texture of a material that is shown instead of the main one. */
+  const [chosen, setChosen] = useState<number | null>(null);
+  useEffect(() => setChosen(null), [id]);
   const version = useLibraries((now) => now.version);
   const root = useLibraries((now) => findRoot(now.libraries, asset?.rootId));
   useEffect(() => {
@@ -130,7 +156,9 @@ function One({ id }: { id: number }) {
   if (gone) return <p className="p-4 text-ink-3">This asset is not in the library any more.</p>;
   // The one before stays until the new one is there, so nothing flickers.
   if (!asset) return null;
-  const picture = hasPicture(asset.format) && !asset.missing;
+  const picture = asset.picture && !asset.missing;
+  const texture = asset.textures.find((texture) => texture.fileId === chosen && !texture.missing);
+  const { width, height } = texture ?? asset;
   const trouble = CONTENT[asset.files[0]?.content];
   const look = () => useDialogs.getState().open({ name: "look", id: asset.id });
   return (
@@ -141,10 +169,10 @@ function One({ id }: { id: number }) {
           disabled={!picture}
           aria-label="View large"
           onClick={look}
-          style={{ aspectRatio: asset.width && asset.height && !failed ? clamp(asset.width / asset.height, 1, 2.4) : 1.6 }}
+          style={{ aspectRatio: width && height && !failed ? clamp(width / height, 1, 2.4) : 1.6 }}
           className="block max-h-[42vh] w-full overflow-hidden bg-mat -outline-offset-2"
         >
-          <Picture key={asset.id} asset={asset} side={1280} icon={88} onFail={() => setFailed(true)} />
+          <Picture key={`${asset.id} ${texture?.fileId}`} asset={asset} texture={texture} side={1280} icon={88} onFail={() => setFailed(true)} />
         </button>
         {picture && (
           <span aria-hidden className="pointer-events-none absolute right-3 bottom-3 flex size-7 items-center justify-center rounded-md bg-black/55 text-white opacity-0 transition-opacity group-hover:opacity-100">
@@ -196,9 +224,12 @@ function One({ id }: { id: number }) {
           )}
         </div>
       </div>
+      {asset.textures.length > 0 && <Maps asset={asset} shown={texture?.fileId ?? null} onShow={setChosen} />}
+      {asset.model && <Model model={asset.model} />}
+      <Copies asset={asset} />
       <Section title="About">
         <Facts>
-          <Fact label="Format">{asset.formatLabel}</Fact>
+          <Fact label="Format">{asset.textures.length > 0 ? [...new Set(asset.textures.map((one) => one.path.split(".").pop()?.toUpperCase()))].join(", ") : asset.formatLabel}</Fact>
           <Fact label="Resolution">{formatPixels(asset.width, asset.height)}</Fact>
           <Fact label="Size">{formatSize(asset.size)}</Fact>
           <Fact label="Changed">{formatTime(asset.modified)}</Fact>
@@ -236,6 +267,14 @@ function Several({ ids }: { ids: number[] }) {
             <Copy size={15} />
             Copy paths
           </Button>
+        </div>
+        <div className="mt-2 empty:hidden">
+          {canCombine(assets, ids) && (
+            <Button size="sm" onClick={() => useDialogs.getState().open({ name: "combine", ids, first: assets.find((asset) => asset.maps > 0)?.name ?? commonName(assets.map((asset) => asset.name)) })}>
+              <Swatches size={15} />
+              Combine into a material…
+            </Button>
+          )}
         </div>
       </div>
       {complete && (
@@ -283,6 +322,7 @@ function Overview() {
   const libraries = useLibraries((now) => now.libraries);
   const scope = useBrowse((now) => now.scope);
   const counts = useBrowse((now) => now.counts);
+  const view = useBrowse((now) => now.view);
   const library = libraries?.find((library) => library.id === scope.libraryId);
   const root = findRoot(libraries, scope.rootId);
   if (!libraries || libraries.length === 0 || !counts) return null;
@@ -301,6 +341,7 @@ function Overview() {
           </div>
         )}
       </div>
+      {view === "copies" && <Spare />}
       {offline.length > 0 && (
         <div className="flex flex-col gap-2 px-4 pb-4">
           {offline.map((root) => (

@@ -4,11 +4,15 @@
 //! own picture cache, nothing else.
 
 pub mod assets;
+pub mod copies;
 pub mod database;
 mod error;
 pub mod formats;
 pub mod identify;
 pub mod libraries;
+pub mod maps;
+pub mod materials;
+pub mod models;
 pub mod scan;
 pub mod settings;
 pub mod thumbs;

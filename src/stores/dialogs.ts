@@ -9,7 +9,8 @@ export type Dialog =
   | { name: "forgetMissing"; root: Root }
   | { name: "problems"; root: Root }
   | { name: "settings" }
-  | { name: "look"; id: number };
+  | { name: "look"; id: number }
+  | { name: "combine"; ids: number[]; first: string };
 
 interface Dialogs {
   dialog: Dialog | null;

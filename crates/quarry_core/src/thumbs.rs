@@ -9,6 +9,7 @@ use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgb32FImage};
 
 use crate::assets::Source;
+use crate::models::picture_in_blend;
 use crate::{Error, Result};
 
 /// Sizes that exist, so that the cache does not fill with nearly equal ones.
@@ -36,7 +37,12 @@ pub fn get(cache: &Path, source: &Source, side: u32) -> Result<Thumb> {
     if source.in_cloud {
         return Err(Error::File(format!("{} is not on this computer.", source.path.display())));
     }
-    let picture = open(&source.path)?;
+    let picture = match source.format.as_str() {
+        "blend" => picture_in_blend(&source.path)
+            .map(DynamicImage::ImageRgba8)
+            .map_err(|error| Error::file("find a picture in", &source.path, error))?,
+        _ => open(&source.path)?,
+    };
     let (bytes, (ending, mime)) = match encode(&shrink(picture, side)) {
         Ok((bytes, true)) => (bytes, ENDINGS[1]),
         Ok((bytes, false)) => (bytes, ENDINGS[0]),

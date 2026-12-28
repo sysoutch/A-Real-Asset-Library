@@ -1,4 +1,5 @@
-//! `thumb://localhost/<asset>?side=320` answers with a small picture.
+//! `thumb://localhost/<asset>?side=320` answers with a small picture, and
+//! `/file-<id>` with that of one texture.
 
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -13,8 +14,25 @@ use crate::state::App;
 /// Large pictures take much memory while they are opened, so only a few at once.
 const MOST_WORKERS: usize = 4;
 
+/// `/12` is the main file of asset 12, `/file-34` is file 34 itself.
+#[derive(Clone, Copy)]
+enum Of {
+    Asset(i64),
+    File(i64),
+}
+
+impl Of {
+    fn parse(path: &str) -> Option<Self> {
+        let name = path.trim_matches('/');
+        match name.strip_prefix("file-") {
+            Some(id) => id.parse().ok().map(Self::File),
+            None => name.parse().ok().map(Self::Asset),
+        }
+    }
+}
+
 struct Wish {
-    asset: i64,
+    of: Of,
     side: u32,
     responder: UriSchemeResponder,
 }
@@ -38,7 +56,10 @@ impl Workers {
                         return;
                     };
                     let make = || {
-                        let source = assets::source(&db, wish.asset)?;
+                        let source = match wish.of {
+                            Of::Asset(id) => assets::source(&db, id)?,
+                            Of::File(id) => assets::source_of_file(&db, id)?,
+                        };
                         thumbs::get(&folders.pictures(), &source, wish.side)
                     };
                     // A strange file may bring a decoder down, not the app.
@@ -79,13 +100,13 @@ pub fn answer<R: Runtime>(
     responder: UriSchemeResponder,
 ) {
     let uri = request.uri();
-    let asset = uri.path().trim_matches('/').parse();
+    let of = Of::parse(uri.path());
     let side = uri.query().into_iter().flat_map(|query| query.split('&'));
     let side = side.filter_map(|pair| pair.strip_prefix("side=")).find_map(|side| side.parse().ok());
-    let (Ok(asset), Some(app)) = (asset, context.app_handle().try_state::<App>()) else {
+    let (Some(of), Some(app)) = (of, context.app_handle().try_state::<App>()) else {
         return responder.respond(response(StatusCode::NOT_FOUND, "text/plain", Vec::new()));
     };
-    let wish = Wish { asset, side: side.unwrap_or(thumbs::SIDES[0]), responder };
+    let wish = Wish { of, side: side.unwrap_or(thumbs::SIDES[0]), responder };
     let sender = app.workers.0.lock().unwrap_or_else(PoisonError::into_inner);
     // If no worker is left, dropping the wish ends the request.
     sender.send(wish).ok();

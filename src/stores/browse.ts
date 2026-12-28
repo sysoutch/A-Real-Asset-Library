@@ -1,11 +1,11 @@
 /** What is shown: which assets, in which order, and which of them are selected. */
 import { create } from "zustand";
-import { api, messageOf, type Asset, type Counts, type Filter, type Kind, type SortBy } from "@/lib/api";
+import { api, messageOf, type Asset, type Counts, type Filter, type Kind, type MapKind, type SortBy } from "@/lib/api";
 
 export const RECENT_DAYS = 14;
 const recentStart = () => Date.now() - RECENT_DAYS * 86_400_000;
 
-export type View = "all" | "recent" | "broken" | Kind;
+export type View = "all" | "recent" | "copies" | "broken" | Kind;
 
 export interface Scope {
   libraryId?: number;
@@ -13,12 +13,30 @@ export interface Scope {
   folder?: string;
 }
 
+export interface Filters {
+  formats: string[];
+  minPixels: number | null;
+  powerOfTwo: boolean;
+  maps: MapKind[];
+  triangles: [number, number] | null;
+  animated: boolean;
+  rigged: boolean;
+  minSize: number | null;
+}
+
+export const NO_FILTERS: Filters = {
+  formats: [], minPixels: null, powerOfTwo: false, maps: [], triangles: null, animated: false, rigged: false, minSize: null,
+};
+
+export const countFilters = (filters: Filters) =>
+  filters.formats.length + filters.maps.length +
+  [filters.minPixels, filters.powerOfTwo, filters.triangles, filters.animated, filters.rigged, filters.minSize].filter(Boolean).length;
+
 interface Browse {
   view: View;
   scope: Scope;
   text: string;
-  formats: string[];
-  minPixels: number | null;
+  filters: Filters;
   sort: SortBy;
   descending: boolean;
 
@@ -27,34 +45,53 @@ interface Browse {
   /** Formats in this view, for the filter. */
   formatCounts: Counts["formats"];
   /** What each entry of the sidebar would show, with the search of now. */
-  counts: { kinds: Counts["kinds"]; all: number; recent: number; broken: number } | null;
+  counts: { kinds: Counts["kinds"]; all: number; recent: number; copies: number; broken: number } | null;
   error: string | null;
 
   selected: Set<number>;
   /** The one that the keyboard moves from, and where a range began. */
   focused: number | null;
   anchor: number | null;
+  /** An asset to scroll to. A new object each time, so that it works twice. */
+  jump: { id: number };
 
   show: (view: View) => void;
   enter: (scope: Scope) => void;
   search: (text: string) => void;
-  filter: (change: Partial<Pick<Browse, "formats" | "minPixels">>) => void;
+  filter: (change: Partial<Filters>) => void;
   clearFilters: () => void;
   order: (sort: SortBy, descending: boolean) => void;
   refresh: () => Promise<void>;
   select: (id: number, how?: "one" | "toggle" | "range") => void;
   selectAll: () => void;
   selectNone: () => void;
+  /** Selects one asset and scrolls to it, wherever it is. */
+  reveal: (id: number) => void;
+}
+
+/** What counts in every view. */
+function withoutView({ scope, text, filters }: Browse): Filter {
+  const { animated, rigged, powerOfTwo, maps } = filters;
+  return {
+    ...scope, text, animated, rigged, powerOfTwo, maps,
+    minPixels: filters.minPixels ?? undefined,
+    triangles: filters.triangles ?? undefined,
+    minSize: filters.minSize ?? undefined,
+  };
 }
 
 function filterOf(now: Browse): Filter {
-  const filter: Filter = { ...now.scope, text: now.text, formats: now.formats };
-  if (now.minPixels) filter.minPixels = now.minPixels;
+  const filter = withoutView(now);
+  filter.formats = now.filters.formats;
   if (now.view === "recent") filter.addedAfter = recentStart();
   else if (now.view === "broken") filter.broken = true;
+  else if (now.view === "copies") filter.copies = true;
   else if (now.view !== "all") filter.kind = now.view;
   return filter;
 }
+
+/** Views that are only useful in one order. */
+const OWN_ORDER: Partial<Record<View, SortBy>> = { recent: "added", copies: "copies" };
 
 const sum = (counts: Counts) => Object.values(counts.kinds).reduce((all, one) => all + one, 0);
 
@@ -70,8 +107,7 @@ export const useBrowse = create<Browse>()((set, get) => {
     view: "all",
     scope: {},
     text: "",
-    formats: [],
-    minPixels: null,
+    filters: NO_FILTERS,
     sort: "name",
     descending: false,
     ids: null,
@@ -81,33 +117,37 @@ export const useBrowse = create<Browse>()((set, get) => {
     selected: new Set(),
     focused: null,
     anchor: null,
+    jump: { id: 0 },
 
-    // Formats of one category make no sense in the next.
-    show: (view) =>
+    // Formats and other filters of one category make no sense in the next.
+    show: (view) => {
+      if (view === get().view) return;
+      const own = OWN_ORDER[view];
+      const had = OWN_ORDER[get().view];
       ask({
         view,
-        formats: [],
-        ...(view === "recent" ? { sort: "added" as const, descending: true } : {}),
-        ...(get().view === "recent" && view !== "recent" ? { sort: "name" as const, descending: false } : {}),
-      }),
+        filters: NO_FILTERS,
+        ...(own ? { sort: own, descending: true } : had && had === get().sort ? { sort: "name", descending: false } : {}),
+      });
+    },
     enter: (scope) => ask({ scope }),
     search: (text) => ask({ text }),
-    filter: (change) => ask(change),
-    clearFilters: () => ask({ text: "", formats: [], minPixels: null }),
+    filter: (change) => ask({ filters: { ...get().filters, ...change } }),
+    clearFilters: () => ask({ text: "", filters: NO_FILTERS }),
     order: (sort, descending) => ask({ sort, descending }, true),
 
     refresh: async () => {
       const own = ++question;
       const now = get();
       const filter = filterOf(now);
-      const about: Filter = { ...now.scope, text: now.text };
-      if (now.minPixels) about.minPixels = now.minPixels;
+      const about = withoutView(now);
       try {
-        const [ids, view, all, broken, recent] = await Promise.all([
+        const [ids, view, all, broken, copies, recent] = await Promise.all([
           api.assetIds(filter, now.sort, now.descending),
           api.assetCounts(filter),
           api.assetCounts(about),
           api.assetCounts({ ...about, broken: true }),
+          api.assetCounts({ ...about, copies: true }),
           api.assetCounts({ ...about, addedAfter: recentStart() }),
         ]);
         if (own !== question) return;
@@ -117,7 +157,7 @@ export const useBrowse = create<Browse>()((set, get) => {
           return {
             ids,
             formatCounts: view.formats,
-            counts: { kinds: all.kinds, all: sum(all), recent: sum(recent), broken: sum(broken) },
+            counts: { kinds: all.kinds, all: sum(all), recent: sum(recent), copies: sum(copies), broken: sum(broken) },
             error: null,
             selected,
             focused: now.focused !== null && there.has(now.focused) ? now.focused : null,
@@ -144,10 +184,16 @@ export const useBrowse = create<Browse>()((set, get) => {
     },
     selectAll: () => set((now) => ({ selected: new Set(now.ids) })),
     selectNone: () => set({ selected: new Set(), anchor: null }),
+    reveal: (id) => {
+      const go = () => set({ selected: new Set([id]), focused: id, anchor: id, jump: { id } });
+      if (get().ids?.includes(id)) return go();
+      set({ view: "all", scope: {}, text: "", filters: NO_FILTERS, sort: "name", descending: false });
+      void get().refresh().then(go);
+    },
   };
 });
 
-export const hasFilters = (now: Browse) => now.text !== "" || now.formats.length > 0 || now.minPixels !== null;
+export const hasFilters = (now: Browse) => now.text !== "" || countFilters(now.filters) > 0;
 
 /** The assets themselves, fetched when they come into view. */
 interface Rows {

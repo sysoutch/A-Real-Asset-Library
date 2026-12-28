@@ -8,7 +8,10 @@ use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::formats::{Format, Kind};
-use crate::{words, Error, Result};
+use crate::maps::Map;
+use crate::materials::{self, TextureMap};
+use crate::models::ModelFacts;
+use crate::{copies, words, Error, Result};
 
 /// What to show. Everything left out does not limit.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -27,6 +30,19 @@ pub struct Filter {
     pub added_after: Option<i64>,
     /// Only assets that are missing, need files that are, or cannot be used as they are.
     pub broken: bool,
+    /// Only assets whose main file is also somewhere else.
+    pub copies: bool,
+    /// How many triangles, from and up to.
+    pub triangles: Option<(i64, i64)>,
+    pub animated: bool,
+    /// With bones.
+    pub rigged: bool,
+    /// Materials with all of these, alone or packed with others.
+    pub maps: Vec<Map>,
+    /// At least so many bytes.
+    pub min_size: Option<i64>,
+    /// Width and height are powers of two, as many engines like it.
+    pub power_of_two: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -39,6 +55,9 @@ pub enum Sort {
     Size,
     Pixels,
     Kind,
+    Triangles,
+    /// Copies next to each other, the largest first.
+    Copies,
 }
 
 /// The conditions of a filter as SQL with its values.
@@ -106,6 +125,33 @@ impl Filter {
         if self.broken {
             all.and(&format!("(a.missing OR a.lost_refs > 0 OR a.file_id IN (SELECT id FROM files WHERE {FAULTY}))"), []);
         }
+        if self.copies {
+            all.and(&copies::has_copies(), []);
+        }
+        let inside = |condition: &str| format!("a.file_id IN (SELECT file_id FROM models WHERE {condition})");
+        if let Some((least, most)) = self.triangles {
+            all.and(&inside("triangles BETWEEN ? AND ?"), [least.into(), most.into()]);
+        }
+        if self.animated {
+            all.and(&inside("animations > 0"), []);
+        }
+        if self.rigged {
+            all.and(&inside("bones > 0"), []);
+        }
+        for wanted in &self.maps {
+            // Whoever looks for normal maps does not care which way green points.
+            let fits = |map: &Map| *map == *wanted || (wanted.is_normal() && map.is_normal());
+            let files = Map::ALL.iter().filter(|file| file.parts().iter().any(|(_, map)| fits(map)));
+            let keys: Vec<String> = files.map(|file| format!("'{}'", file.key())).collect();
+            let keys = keys.join(", ");
+            all.and(&format!("a.id IN (SELECT asset_id FROM texture_maps WHERE map IN ({keys}))"), []);
+        }
+        if let Some(size) = self.min_size {
+            all.and("a.size >= ?", [size.into()]);
+        }
+        if self.power_of_two {
+            all.and("a.width > 0 AND a.width & (a.width - 1) = 0 AND a.height & (a.height - 1) = 0", []);
+        }
         // Each word has to be found: at the start of a word in name, folder or
         // format, or anywhere in the name.
         for word in self.text.split_whitespace() {
@@ -123,6 +169,8 @@ impl Filter {
     }
 }
 
+const TRIANGLES: &str = "(SELECT triangles FROM models WHERE file_id = a.file_id)";
+
 /// The ids of all assets that fit, in order.
 pub fn ids(db: &Connection, filter: &Filter, sort: Sort, descending: bool) -> Result<Vec<i64>> {
     let all = filter.to_sql(Without::Nothing);
@@ -135,6 +183,12 @@ pub fn ids(db: &Connection, filter: &Filter, sort: Sort, descending: bool) -> Re
         // Those without pixels come last either way.
         Sort::Pixels => format!("a.width IS NULL, a.width * a.height {way}, "),
         Sort::Kind => format!("a.kind {way}, "),
+        Sort::Triangles => format!(
+            "{TRIANGLES} IS NULL, {TRIANGLES} {way}, "
+        ),
+        Sort::Copies => format!(
+            "a.size {way}, (SELECT hash FROM files WHERE id = a.file_id), "
+        ),
     };
     let names = if sort == Sort::Name { way } else { "ASC" };
     let sql = format!("SELECT a.id FROM assets a{} ORDER BY {by}a.name COLLATE NOCASE {names}, a.id", all.sql);
@@ -165,16 +219,26 @@ pub struct Asset {
     pub lost_refs: i64,
     /// The main file is empty, unreadable or not what its name says.
     pub faulty: bool,
+    /// Materials made of textures have several, all others 0.
+    pub maps: i64,
+    pub triangles: Option<i64>,
+    /// A picture can be made of its main file.
+    pub picture: bool,
 }
 
 const COLUMNS: &str = "a.id, a.name, a.kind, CASE WHEN a.chosen_kind IS NOT NULL THEN a.found_kind END,
     a.format, a.folder, a.root_id, a.size, a.file_count, a.width, a.height, a.modified, a.added_at,
     a.missing, a.lost_refs,
-    EXISTS (SELECT 1 FROM files WHERE id = a.file_id AND content IN ('empty', 'mismatch', 'unreadable'))";
+    EXISTS (SELECT 1 FROM files WHERE id = a.file_id AND content IN ('empty', 'mismatch', 'unreadable')),
+    (SELECT COUNT(*) FROM texture_maps WHERE asset_id = a.id),
+    (SELECT triangles FROM models WHERE file_id = a.file_id),
+    (SELECT picture FROM models WHERE file_id = a.file_id)";
 
 fn read_asset(row: &rusqlite::Row) -> rusqlite::Result<Asset> {
     let format: String = row.get(4)?;
+    let inside: Option<bool> = row.get(18)?;
     Ok(Asset {
+        picture: inside.unwrap_or(false) || Format::from_id(&format).is_some_and(Format::is_drawn),
         id: row.get(0)?,
         name: row.get(1)?,
         kind: row.get(2)?,
@@ -192,6 +256,8 @@ fn read_asset(row: &rusqlite::Row) -> rusqlite::Result<Asset> {
         missing: row.get(13)?,
         lost_refs: row.get(14)?,
         faulty: row.get(15)?,
+        maps: row.get(16)?,
+        triangles: row.get(17)?,
     })
 }
 
@@ -260,6 +326,10 @@ pub struct Details {
     pub files: Vec<AssetFile>,
     /// Files that it names and that are not there.
     pub lost: Vec<String>,
+    /// What is inside, for models.
+    pub model: Option<ModelFacts>,
+    pub textures: Vec<TextureMap>,
+    pub copies: Vec<copies::Copy>,
 }
 
 #[derive(Debug, Serialize)]
@@ -275,7 +345,7 @@ pub struct AssetFile {
     pub missing: bool,
 }
 
-fn join(root: &str, path: &str) -> String {
+pub(crate) fn join(root: &str, path: &str) -> String {
     let mut full = PathBuf::from(root);
     full.extend(path.split('/'));
     full.to_string_lossy().into_owned()
@@ -324,10 +394,53 @@ pub fn details(db: &Connection, id: i64) -> Result<Details> {
     let rows = find.query_map([id, asset.root_id], |row| row.get(0))?;
     let lost = rows.collect::<rusqlite::Result<_>>()?;
     let full_path = files.first().map_or(String::new(), |main| join(&root, &main.path));
-    Ok(Details { asset, library, root, full_path, files, lost })
+    Ok(Details {
+        model: read_model(db, id)?,
+        textures: materials::maps(db, id)?,
+        copies: copies::of_asset(db, id)?,
+        asset,
+        library,
+        root,
+        full_path,
+        files,
+        lost,
+    })
 }
 
-/// The main file of an asset, to make a picture of it.
+/// What the main file of an asset has inside, if it is a model.
+pub fn read_model(db: &Connection, id: i64) -> Result<Option<ModelFacts>> {
+    let mut find = db.prepare_cached(
+        "SELECT triangles, vertices, meshes, materials, textures, animations, bones, morphs,
+             size_x, size_y, size_z, in_meters, made_with, extensions, required, picture
+         FROM models WHERE file_id = (SELECT file_id FROM assets WHERE id = ?1)",
+    )?;
+    let list = |text: String| text.split(' ').filter(|name| !name.is_empty()).map(String::from).collect();
+    let facts = find.query_row([id], |row| {
+        let sides: [Option<f64>; 3] = [row.get(8)?, row.get(9)?, row.get(10)?];
+        Ok(ModelFacts {
+            triangles: row.get(0)?,
+            vertices: row.get(1)?,
+            meshes: row.get(2)?,
+            materials: row.get(3)?,
+            textures: row.get(4)?,
+            animations: row.get(5)?,
+            bones: row.get(6)?,
+            morphs: row.get(7)?,
+            size: match sides {
+                [Some(x), Some(y), Some(z)] => Some([x, y, z]),
+                _ => None,
+            },
+            in_meters: row.get(11)?,
+            made_with: row.get(12)?,
+            extensions: list(row.get(13)?),
+            required: list(row.get(14)?),
+            picture: row.get(15)?,
+        })
+    });
+    Ok(facts.optional()?)
+}
+
+/// One file, to make a picture of it.
 pub struct Source {
     pub file_id: i64,
     pub path: PathBuf,
@@ -336,12 +449,20 @@ pub struct Source {
     pub in_cloud: bool,
 }
 
+/// The main file of an asset.
 pub fn source(db: &Connection, id: i64) -> Result<Source> {
-    let mut find = db.prepare_cached(
+    find_source(db, "(SELECT file_id FROM assets WHERE id = ?1)", id)
+}
+
+pub fn source_of_file(db: &Connection, file_id: i64) -> Result<Source> {
+    find_source(db, "?1", file_id)
+}
+
+fn find_source(db: &Connection, which: &str, id: i64) -> Result<Source> {
+    let mut find = db.prepare_cached(&format!(
         "SELECT files.id, roots.path, files.path, files.modified, files.format, content = 'cloud'
-         FROM assets JOIN files ON files.id = file_id JOIN roots ON roots.id = files.root_id
-         WHERE assets.id = ?1",
-    )?;
+         FROM files JOIN roots ON roots.id = files.root_id WHERE files.id = {which}"
+    ))?;
     find.query_row([id], |row| {
         Ok(Source {
             file_id: row.get(0)?,

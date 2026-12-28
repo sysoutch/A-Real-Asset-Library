@@ -1,9 +1,10 @@
-import { ArrowSquareOut, ArrowsOut, Copy, FolderOpen, Tag } from "@phosphor-icons/react";
+import { ArrowSquareOut, ArrowsOut, Copy, FolderOpen, Swatches, Tag } from "@phosphor-icons/react";
 import { MenuCheck, MenuItem, MenuLine, MenuSub, MenuTitle } from "@/components/ui/menu";
-import { attempt, chooseKind, copyPaths } from "@/lib/actions";
+import { attempt, chooseKind, copyPaths, splitMaterials } from "@/lib/actions";
 import { api, KINDS, type Asset } from "@/lib/api";
 import { countOf } from "@/lib/format";
-import { colorOf, hasPicture, KIND_INFO } from "@/lib/kinds";
+import { colorOf, KIND_INFO } from "@/lib/kinds";
+import { commonName } from "@/lib/names";
 import { useBrowse, useRows } from "@/stores/browse";
 import { useDialogs } from "@/stores/dialogs";
 
@@ -37,6 +38,16 @@ export function KindChoices({ assets, ids }: { assets: Asset[]; ids: number[] })
   );
 }
 
+/** More are most likely not the maps of one material. */
+const MOST_MAPS = 24;
+
+/** Whether these could be the maps of one material. */
+export function canCombine(assets: Asset[], ids: number[]) {
+  const fits = (asset: Asset) =>
+    asset.rootId === assets[0].rootId && (asset.maps > 0 || ["texture", "decal", "reference", "hdri"].includes(asset.kind));
+  return ids.length > 1 && ids.length <= MOST_MAPS && assets.length === ids.length && assets.every(fits);
+}
+
 /** What can be done with the selected assets. */
 export function AssetMenu() {
   const selected = useBrowse((now) => now.selected);
@@ -44,12 +55,13 @@ export function AssetMenu() {
   const ids = [...selected];
   const assets = ids.map((id) => rows.get(id)).filter((asset) => asset !== undefined);
   const one = ids.length === 1 ? assets[0] : undefined;
+  const materials = assets.filter((asset) => asset.maps > 0);
   return (
     <>
       {ids.length > 1 && <MenuTitle>{countOf(ids.length, "asset")}</MenuTitle>}
       {one && (
         <>
-          {hasPicture(one.format) && (
+          {one.picture && (
             <MenuItem icon={<ArrowsOut size={15} />} keys="Space" disabled={one.missing} onSelect={() => useDialogs.getState().open({ name: "look", id: one.id })}>
               View large
             </MenuItem>
@@ -69,6 +81,17 @@ export function AssetMenu() {
       <MenuSub icon={<Tag size={15} />} label="Category">
         <KindChoices assets={assets} ids={ids} />
       </MenuSub>
+      {canCombine(assets, ids) && (
+        <MenuItem
+          icon={<Swatches size={15} />}
+          onSelect={() => useDialogs.getState().open({ name: "combine", ids, first: materials[0]?.name ?? commonName(assets.map((asset) => asset.name)) })}
+        >
+          Combine into a material…
+        </MenuItem>
+      )}
+      {materials.length === ids.length && ids.length > 0 && (
+        <MenuItem icon={<Swatches size={15} />} onSelect={() => void splitMaterials(ids)}>Take apart into textures</MenuItem>
+      )}
     </>
   );
 }

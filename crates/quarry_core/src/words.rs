@@ -1,5 +1,7 @@
 //! Splitting names such as `BrickWall_02` into the words that people search for.
 
+use std::ops::Range;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Sort {
     Lower,
@@ -20,32 +22,33 @@ fn sort(letter: char) -> Sort {
     }
 }
 
-/// The words of a name in lower case: "HDRIMap_2kWall" is hdri, map, 2, k, wall.
-pub fn split(name: &str) -> Vec<String> {
-    let letters: Vec<char> = name.chars().collect();
-    let mut words = Vec::new();
-    let mut word = String::new();
-    for (index, &letter) in letters.iter().enumerate() {
+/// Where the words of a name are: "HDRIMap_2k" is HDRI, Map, 2, k.
+pub fn places(name: &str) -> Vec<Range<usize>> {
+    let letters: Vec<(usize, char)> = name.char_indices().collect();
+    let mut words: Vec<Range<usize>> = Vec::new();
+    for (index, &(at, letter)) in letters.iter().enumerate() {
         let own = sort(letter);
-        let before = index.checked_sub(1).map_or(Sort::Other, |at| sort(letters[at]));
-        let after = letters.get(index + 1).map_or(Sort::Other, |&next| sort(next));
+        let before = index.checked_sub(1).map_or(Sort::Other, |at| sort(letters[at].1));
+        let after = letters.get(index + 1).map_or(Sort::Other, |&(_, next)| sort(next));
         let starts = match (before, own) {
             (Sort::Upper, Sort::Lower) => false,
             // The M of "HDRIMap".
             (Sort::Upper, Sort::Upper) => after == Sort::Lower,
             (before, own) => before != own,
         };
-        if starts && !word.is_empty() {
-            words.push(std::mem::take(&mut word));
+        let end = at + letter.len_utf8();
+        match words.last_mut() {
+            _ if own == Sort::Other => {}
+            Some(word) if !starts => word.end = end,
+            _ => words.push(at..end),
         }
-        if own != Sort::Other {
-            word.extend(letter.to_lowercase());
-        }
-    }
-    if !word.is_empty() {
-        words.push(word);
     }
     words
+}
+
+/// The words of a name in lower case.
+pub fn split(name: &str) -> Vec<String> {
+    places(name).into_iter().map(|place| name[place].to_lowercase()).collect()
 }
 
 /// What goes into the search index: the name as it is, and its words.

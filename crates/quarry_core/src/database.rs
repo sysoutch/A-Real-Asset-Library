@@ -3,13 +3,16 @@
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Error, Result};
 
 /// One file for each version of the schema, oldest first. Never change one
 /// that was released, add another.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_foundation.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_foundation.sql"),
+    include_str!("../migrations/0002_intelligence.sql"),
+];
 
 /// How long to wait while another connection writes.
 const PATIENCE: Duration = Duration::from_secs(15);
@@ -32,6 +35,9 @@ fn prepare(mut connection: Connection) -> Result<Connection> {
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     connection.pragma_update(None, "foreign_keys", true)?;
     connection.pragma_update(None, "temp_store", "MEMORY")?;
+    // Whoever starts with reading cannot write any more once another connection did,
+    // and fails at once, without waiting. So all of them ask for writing at the start.
+    connection.set_transaction_behavior(TransactionBehavior::Immediate);
     migrate(&mut connection)?;
     Ok(connection)
 }

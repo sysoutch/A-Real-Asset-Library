@@ -82,6 +82,7 @@ export function Empty({ first }: { first: boolean }) {
     );
   }
   if (view === "broken") return <Page title="Everything is in place">No asset is missing or damaged, and none needs a file that is missing.</Page>;
+  if (view === "copies") return <Page title="No duplicates">Files with the same content show up here, also if their names differ.</Page>;
   if (view === "recent") return <Page title="Nothing new">What you add shows up here for two weeks.</Page>;
   const library = libraries?.find((library) => library.id === scope.libraryId);
   const add = library ?? (libraries?.length === 1 ? libraries[0] : undefined);
@@ -95,7 +96,8 @@ export function Empty({ first }: { first: boolean }) {
   if (view === "material") {
     return (
       <Page title="No materials here">
-        Quarry finds MaterialX and Substance files so far. Sets of texture maps are under Textures.
+        Quarry puts textures together when their names say what they are for, such as brick_color.png and
+        brick_normal.png. For others, select the textures, right-click, and choose “Combine into a material”.
       </Page>
     );
   }

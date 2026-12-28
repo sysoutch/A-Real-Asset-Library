@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { countOf, formatAgo, formatPixels, formatSize, lastPart } from "./format";
+import { countOf, formatAgo, formatLength, formatPixels, formatShort, formatSize, lastPart } from "./format";
+import { commonName } from "./names";
 import { buildTree } from "./tree";
 
 describe("format", () => {
@@ -16,6 +17,16 @@ describe("format", () => {
     expect(formatAgo(0, 59_000)).toBe("just now");
     expect(formatAgo(0, 3_600_000)).toBe("1 hour ago");
     expect(formatPixels(null, 4)).toBeNull();
+  });
+  it("writes lengths in a unit that fits", () => {
+    expect(formatLength(0.254)).toBe("25.4 cm");
+    expect(formatLength(12)).toBe("12 m");
+    expect(formatLength(0.004)).toBe("4 mm");
+    expect(formatShort(12_345)).toBe("12.3K");
+  });
+  it("finds the name that textures share", () => {
+    expect(commonName(["Bark_1_Albedo", "Bark_1_AO", "bark_1_Normal"])).toBe("Bark_1");
+    expect(commonName(["oak", "pine"])).toBe("oak");
   });
   it("finds the last part of a path", () => {
     expect(lastPart("C:\\Art\\Wood\\")).toBe("Wood");

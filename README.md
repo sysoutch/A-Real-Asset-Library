@@ -1,9 +1,10 @@
 # Quarry
 
 A desktop app for people who work with 3D assets. It finds the models, textures, HDRIs, sounds and scenes in your
-folders, and lets you browse, search and sort them. Your files stay where they are and are never changed.
+folders, puts the textures of a material together, says what is inside of models, finds duplicates, and lets you browse,
+search and filter all of it. Your files stay where they are and are never changed.
 
-Phase 1 of 8 is done. What comes next is in [docs/roadmap.md](docs/roadmap.md).
+Phases 1 and 2 of 8 are done. What comes next is in [docs/roadmap.md](docs/roadmap.md).
 
 ## Run it
 
@@ -18,7 +19,7 @@ npm run tauri build    # the app and its installer, in target/release/bundle/nsi
 ## Test it
 
 ```sh
-cargo test             # scanning, identification, grouping, search, thumbnails
+cargo test             # scanning, grouping, materials, models, duplicates, search
 npm test               # formatting and folder trees
 npm run typecheck
 ```

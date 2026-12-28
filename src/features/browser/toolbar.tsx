@@ -1,9 +1,9 @@
 import {
-  ArrowDown, ArrowUp, CaretDown, CaretRight, Funnel, GridFour, ImageSquare, List, X,
+  ArrowDown, ArrowUp, CaretDown, CaretRight, GridFour, ImageSquare, List, X,
 } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Choice, Slider } from "@/components/ui/controls";
-import { Menu, MenuCheck, MenuItem, MenuLine, MenuTitle } from "@/components/ui/menu";
+import { Menu, MenuCheck, MenuLine } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { VIEWS } from "@/features/sidebar/sidebar";
 import type { SortBy } from "@/lib/api";
@@ -11,6 +11,7 @@ import { formatCount, lastPart } from "@/lib/format";
 import { hasFilters, useBrowse, type Scope } from "@/stores/browse";
 import { TILE, useLayout } from "@/stores/layout";
 import { findRoot, useLibraries } from "@/stores/libraries";
+import { Filters } from "./filters";
 
 export const SORTS: { sort: SortBy; label: string; descending: boolean }[] = [
   { sort: "name", label: "Name", descending: false },
@@ -19,14 +20,11 @@ export const SORTS: { sort: SortBy; label: string; descending: boolean }[] = [
   { sort: "modified", label: "Date changed", descending: true },
   { sort: "size", label: "File size", descending: true },
   { sort: "pixels", label: "Resolution", descending: true },
+  { sort: "triangles", label: "Triangles", descending: true },
 ];
 
-const RESOLUTIONS = [
-  { pixels: 1024, label: "1K and larger" },
-  { pixels: 2048, label: "2K and larger" },
-  { pixels: 4096, label: "4K and larger" },
-  { pixels: 8192, label: "8K and larger" },
-];
+/** Only where there are copies. */
+const COPIES = { sort: "copies" as const, label: "Copies together", descending: true };
 
 /** Where we are. Each part leads back to it. */
 function Place() {
@@ -67,68 +65,16 @@ function Place() {
   );
 }
 
-function Filters() {
-  const formats = useBrowse((now) => now.formats);
-  const minPixels = useBrowse((now) => now.minPixels);
-  const counts = useBrowse((now) => now.formatCounts);
-  const { filter } = useBrowse.getState();
-  const active = formats.length + (minPixels ? 1 : 0);
-  return (
-    <Menu
-      align="end"
-      trigger={
-        <Button variant="ghost" size="sm" aria-label="Filter">
-          <Funnel size={15} weight={active ? "fill" : "regular"} />
-          <span className="hidden @2xl:inline">Filter</span>
-          {active > 0 && <span className="data rounded-sm bg-chalk px-1 text-xs font-semibold text-on-chalk">{active}</span>}
-        </Button>
-      }
-    >
-      <MenuTitle>Resolution</MenuTitle>
-      {RESOLUTIONS.map(({ pixels, label }) => (
-        <MenuCheck
-          key={pixels}
-          stay
-          checked={minPixels === pixels}
-          onSelect={() => filter({ minPixels: minPixels === pixels ? null : pixels })}
-        >
-          {label}
-        </MenuCheck>
-      ))}
-      <MenuLine />
-      <MenuTitle>Format</MenuTitle>
-      {counts.map(({ id, label, count }) => (
-        <MenuCheck
-          key={id}
-          stay
-          checked={formats.includes(id)}
-          end={formatCount(count)}
-          onSelect={() =>
-            filter({ formats: formats.includes(id) ? formats.filter((other) => other !== id) : [...formats, id] })
-          }
-        >
-          {label}
-        </MenuCheck>
-      ))}
-      {counts.length === 0 && <div className="px-2 pb-1.5 text-ink-3">Nothing here to filter</div>}
-      {active > 0 && (
-        <>
-          <MenuLine />
-          <MenuItem icon={<X size={14} />} onSelect={() => filter({ formats: [], minPixels: null })}>
-            Remove filters
-          </MenuItem>
-        </>
-      )}
-    </Menu>
-  );
-}
-
 function Sorting() {
   const sort = useBrowse((now) => now.sort);
   const descending = useBrowse((now) => now.descending);
   const { order } = useBrowse.getState();
   const Way = descending ? ArrowDown : ArrowUp;
-  const label = SORTS.find((one) => one.sort === sort)?.label;
+  const copies = useBrowse((now) => now.view === "copies");
+  const all = copies ? [COPIES, ...SORTS] : SORTS;
+  const label = all.find((one) => one.sort === sort)?.label;
+  const words = sort === "name" || sort === "kind";
+  const amount = ["size", "pixels", "triangles", "copies"].includes(sort);
   return (
     <Menu
       align="end"
@@ -140,17 +86,17 @@ function Sorting() {
         </Button>
       }
     >
-      {SORTS.map((one) => (
+      {all.map((one) => (
         <MenuCheck key={one.sort} checked={sort === one.sort} onSelect={() => order(one.sort, one.descending)}>
           {one.label}
         </MenuCheck>
       ))}
       <MenuLine />
       <MenuCheck checked={!descending} onSelect={() => order(sort, false)}>
-        {sort === "name" || sort === "kind" ? "A to Z" : sort === "size" || sort === "pixels" ? "Smallest first" : "Oldest first"}
+        {words ? "A to Z" : amount ? "Smallest first" : "Oldest first"}
       </MenuCheck>
       <MenuCheck checked={descending} onSelect={() => order(sort, true)}>
-        {sort === "name" || sort === "kind" ? "Z to A" : sort === "size" || sort === "pixels" ? "Largest first" : "Newest first"}
+        {words ? "Z to A" : amount ? "Largest first" : "Newest first"}
       </MenuCheck>
     </Menu>
   );

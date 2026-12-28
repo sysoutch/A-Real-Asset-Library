@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { RightClickMenu } from "@/components/ui/menu";
 import { copyPaths, openAsset } from "@/lib/actions";
 import type { SortBy } from "@/lib/api";
-import { hasPicture } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 import { useBrowse, useRows } from "@/stores/browse";
 import { useDialogs } from "@/stores/dialogs";
@@ -23,6 +22,7 @@ const SCROLLBAR = 12;
 function ListHead() {
   const sort = useBrowse((now) => now.sort);
   const descending = useBrowse((now) => now.descending);
+  const view = useBrowse((now) => now.view);
   const head = (by: SortBy | null, label: string, className?: string) => {
     const Way = descending ? ArrowDown : ArrowUp;
     if (!by) return <span className={className}>{label}</span>;
@@ -46,7 +46,7 @@ function ListHead() {
         {head(null, "Folder", "hidden @xl:block")}
         {head("kind", "Category")}
         {head(null, "Format")}
-        {head("pixels", "Resolution", "hidden justify-end @3xl:flex")}
+        {head(view === "model" ? "triangles" : "pixels", view === "model" ? "Triangles" : "Detail", "hidden justify-end @3xl:flex")}
         {head("size", "Size", "hidden justify-end @3xl:flex")}
         {head("modified", "Changed", "hidden justify-end @5xl:flex")}
       </div>
@@ -91,6 +91,13 @@ function Assets({ ids }: { ids: number[] }) {
   useLayoutEffect(() => list.measure(), [list, height]);
   useLayoutEffect(() => void scroller.current?.scrollTo({ top: 0 }), [place]);
 
+  const jump = useBrowse((now) => now.jump);
+  useEffect(() => {
+    const at = ids.indexOf(jump.id);
+    if (at >= 0) list.scrollToIndex(Math.floor(at / columns), { align: "center" });
+    // Only when somebody asks to go there, not when the list changes later.
+  }, [jump]);
+
   const lines = list.getVirtualItems();
   const visible = useMemo(() => {
     const first = lines[0]?.index ?? 0;
@@ -115,7 +122,7 @@ function Assets({ ids }: { ids: number[] }) {
     } else if ((event.key === "Enter" || event.key === " ") && focused !== null) {
       const asset = rows.get(focused);
       if (asset && event.key === "Enter") openAsset(asset);
-      else if (asset && hasPicture(asset.format) && !asset.missing) {
+      else if (asset && asset.picture && !asset.missing) {
         useDialogs.getState().open({ name: "look", id: asset.id });
       }
     } else {

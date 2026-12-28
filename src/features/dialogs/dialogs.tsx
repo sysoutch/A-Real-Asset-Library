@@ -1,5 +1,6 @@
 import { useDialogs } from "@/stores/dialogs";
 import { ForgetMissing, NewLibrary, Problems, RemoveFolder, RemoveLibrary, RenameLibrary } from "./library-dialogs";
+import { Combine } from "./combine";
 import { Look } from "./look";
 import { Settings } from "./settings";
 
@@ -14,6 +15,7 @@ export function Dialogs() {
     case "problems": return <Problems root={dialog.root} />;
     case "settings": return <Settings />;
     case "look": return <Look id={dialog.id} />;
+    case "combine": return <Combine ids={dialog.ids} first={dialog.first} />;
     default: return null;
   }
 }

@@ -1,65 +1,16 @@
 //! Whole scans of real folders with real files.
 
+mod place;
+
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use place::Place;
 use quarry_core::assets::{self, Filter, Sort};
 use quarry_core::formats::Kind;
-use quarry_core::scan::{scan, Outcome, Summary};
-use quarry_core::{database, libraries, thumbs};
-use rusqlite::Connection;
-use tempfile::TempDir;
-
-struct Place {
-    disk: TempDir,
-    db: Connection,
-    library: i64,
-    root: i64,
-}
-
-impl Place {
-    fn new() -> Self {
-        let disk = tempfile::tempdir().unwrap();
-        let db = database::open_in_memory().unwrap();
-        let library = libraries::create(&db, "Test").unwrap();
-        let root = libraries::add_root(&db, library, disk.path()).unwrap();
-        Self { disk, db, library, root }
-    }
-
-    fn write(&self, path: &str, bytes: &[u8]) {
-        let full = self.disk.path().join(path);
-        fs::create_dir_all(full.parent().unwrap()).unwrap();
-        fs::write(full, bytes).unwrap();
-    }
-
-    fn picture(&self, path: &str, width: u32, height: u32) {
-        let full = self.disk.path().join(path);
-        fs::create_dir_all(full.parent().unwrap()).unwrap();
-        image::RgbImage::from_pixel(width, height, image::Rgb([200, 80, 40])).save(full).unwrap();
-    }
-
-    fn scan(&mut self) -> Summary {
-        scan(&mut self.db, self.root, false, &AtomicBool::new(false), &mut |_| {}).unwrap()
-    }
-
-    fn find(&self, filter: Filter) -> Vec<String> {
-        let ids = assets::ids(&self.db, &filter, Sort::Name, false).unwrap();
-        let some = assets::some(&self.db, &ids).unwrap();
-        some.into_iter().map(|asset| asset.name).collect()
-    }
-
-    fn search(&self, text: &str) -> Vec<String> {
-        self.find(Filter { text: text.into(), ..Default::default() })
-    }
-
-    fn details(&self, name: &str) -> assets::Details {
-        let ids = assets::ids(&self.db, &Filter::default(), Sort::Name, false).unwrap();
-        let some = assets::some(&self.db, &ids).unwrap();
-        let id = some.iter().find(|asset| asset.name == name).expect(name).id;
-        assets::details(&self.db, id).unwrap()
-    }
-}
+use quarry_core::scan::{scan, Outcome};
+use quarry_core::{libraries, thumbs};
 
 #[test]
 fn a_second_scan_reads_nothing_again() {
@@ -283,4 +234,32 @@ fn pictures_are_made_once_and_shrunk() {
     assert_eq!(thumbs::cache_size(cache.path()), size);
     thumbs::clear_cache(cache.path()).unwrap();
     assert_eq!(thumbs::cache_size(cache.path()), 0);
+}
+
+#[test]
+fn a_scan_and_another_change_do_not_get_in_each_others_way() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("quarry.db");
+    let (mut scanner, window) = (quarry_core::database::open(&path).unwrap(), quarry_core::database::open(&path).unwrap());
+    let step = scanner.transaction().unwrap();
+    let count = |db: &rusqlite::Connection| -> i64 {
+        db.query_row("SELECT COUNT(*) FROM libraries", [], |row| row.get(0)).unwrap()
+    };
+    assert_eq!(count(&step), 0);
+    let other = std::thread::spawn(move || libraries::create(&window, "Second").map(|_| window));
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    libraries::create(&step, "First").unwrap();
+    step.commit().unwrap();
+    assert_eq!(count(&other.join().unwrap().unwrap()), 2);
+}
+
+#[test]
+fn files_of_a_scan_that_broke_off_are_sorted_by_the_next() {
+    let mut place = Place::new();
+    place.picture("a.png", 8, 8);
+    place.scan();
+    // As if the power went out right after the files were stored.
+    place.db.execute_batch("DELETE FROM assets; UPDATE roots SET unsorted = 1").unwrap();
+    assert_eq!(place.scan().unchanged, 1);
+    assert_eq!(place.find(Filter::default()), ["a"]);
 }

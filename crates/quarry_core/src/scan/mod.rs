@@ -1,6 +1,6 @@
 //! Bringing the index of one folder up to date with what is on disk.
 
-mod group;
+pub(crate) mod group;
 pub(crate) mod walk;
 
 use std::collections::{HashMap, HashSet};
@@ -11,8 +11,9 @@ use rayon::prelude::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
-use crate::identify::{look, Content, Facts};
-use crate::{libraries, now, Error, Result};
+use crate::identify::{look, Content, Facts, READER};
+use crate::models::ModelFacts;
+use crate::{copies, libraries, now, Error, Result};
 use walk::{walk, Found, Walk};
 
 /// So many files are read, then stored together. Small enough to stop quickly,
@@ -38,6 +39,8 @@ pub enum Stage {
     Reading,
     /// Putting files together into assets.
     Sorting,
+    /// Looking for files with the same content.
+    Comparing,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -89,7 +92,8 @@ struct Known {
     size: i64,
     modified: i64,
     missing: bool,
-    /// Could not be read last time, or was in the cloud, so try again.
+    /// Could not be read last time, or was in the cloud, or an older
+    /// version read it, so try again.
     retry: bool,
 }
 
@@ -168,6 +172,10 @@ pub fn scan(
 
     before.retain(|problem| same_as_before.contains(&problem.path));
     problems.append(&mut before);
+    if !to_read.is_empty() {
+        // If the app ends before they are sorted, the next scan has to know.
+        db.execute("UPDATE roots SET unsorted = 1 WHERE id = ?1", [root_id])?;
+    }
     read_and_store(db, root_id, &root, &to_read, stop, &mut summary, &mut problems, on_progress)?;
     if stop.load(Ordering::Relaxed) {
         summary.outcome = Outcome::Stopped;
@@ -201,21 +209,28 @@ pub fn scan(
     }
     // Rules for sorting may have changed with a new version, so a scan of
     // everything sorts again as well.
-    if summary.changed_anything() || everything {
+    let unsorted: bool =
+        step.query_row("SELECT unsorted FROM roots WHERE id = ?1", [root_id], |row| row.get(0))?;
+    if summary.changed_anything() || everything || unsorted {
         group::group(&step, root_id)?;
     }
-    step.execute("UPDATE roots SET state = 'ready', scanned_at = ?2 WHERE id = ?1", [root_id, now()])?;
+    step.execute("UPDATE roots SET state = 'ready', scanned_at = ?2, unsorted = 0 WHERE id = ?1", [root_id, now()])?;
     step.commit()?;
+    if summary.outcome == Outcome::Finished {
+        copies::compare(db, stop, &mut |done, total| {
+            on_progress(Progress { stage: Stage::Comparing, done, total });
+        })?;
+    }
     remember(db, root_id, started, &mut summary, &problems)?;
     Ok(summary)
 }
 
 fn read_known(db: &Connection, root_id: i64) -> Result<HashMap<String, Known>> {
     let mut all = db.prepare(
-        "SELECT path, id, size, modified, missing, content IN ('unreadable', 'cloud')
+        "SELECT path, id, size, modified, missing, content IN ('unreadable', 'cloud') OR reader < ?2
          FROM files WHERE root_id = ?1",
     )?;
-    let rows = all.query_map([root_id], |row| {
+    let rows = all.query_map([root_id, READER], |row| {
         let known = Known {
             id: row.get(1)?,
             size: row.get(2)?,
@@ -289,18 +304,19 @@ fn store(db: &Connection, root_id: i64, file: &Found, id: Option<i64>, facts: &F
         Some(id) => {
             let mut change = db.prepare_cached(
                 "UPDATE files SET size = ?2, modified = ?3, content = ?4, width = ?5, height = ?6,
-                     missing = 0
+                     missing = 0, reader = ?7, sample = NULL, hash = NULL
                  WHERE id = ?1",
             )?;
             let content = facts.content.key();
-            change.execute(params![id, file.size, file.modified, content, width, height])?;
+            change.execute(params![id, file.size, file.modified, content, width, height, READER])?;
             db.prepare_cached("DELETE FROM file_refs WHERE file_id = ?1")?.execute([id])?;
+            db.prepare_cached("DELETE FROM models WHERE file_id = ?1")?.execute([id])?;
             id
         }
         None => {
             let mut add = db.prepare_cached(
-                "INSERT INTO files (root_id, path, size, modified, format, content, width, height, added_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                "INSERT INTO files (root_id, path, size, modified, format, content, width, height, added_at, reader)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             )?;
             add.insert(params![
                 root_id,
@@ -312,6 +328,7 @@ fn store(db: &Connection, root_id: i64, file: &Found, id: Option<i64>, facts: &F
                 width,
                 height,
                 now(),
+                READER,
             ])?
         }
     };
@@ -319,6 +336,38 @@ fn store(db: &Connection, root_id: i64, file: &Found, id: Option<i64>, facts: &F
     for need in &facts.needs {
         add.execute(params![id, need])?;
     }
+    if let Some(model) = &facts.model {
+        store_model(db, id, model)?;
+    }
+    Ok(())
+}
+
+fn store_model(db: &Connection, file_id: i64, model: &ModelFacts) -> Result<()> {
+    let mut add = db.prepare_cached(
+        "INSERT INTO models (file_id, triangles, vertices, meshes, materials, textures, animations,
+             bones, morphs, size_x, size_y, size_z, in_meters, made_with, extensions, required, picture)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+    )?;
+    let side = |axis: usize| model.size.map(|size| size[axis]);
+    add.execute(params![
+        file_id,
+        model.triangles,
+        model.vertices,
+        model.meshes,
+        model.materials,
+        model.textures,
+        model.animations,
+        model.bones,
+        model.morphs,
+        side(0),
+        side(1),
+        side(2),
+        model.in_meters,
+        model.made_with,
+        model.extensions.join(" "),
+        model.required.join(" "),
+        model.picture,
+    ])?;
     Ok(())
 }
 

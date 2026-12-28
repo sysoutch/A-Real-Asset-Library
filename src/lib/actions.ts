@@ -7,7 +7,7 @@ import { useLibraries } from "@/stores/libraries";
 import { tryPicturesAgain } from "@/components/picture";
 import { api, messageOf, type Asset, type Kind, type ScanFinished } from "./api";
 import { countOf, formatCount, lastPart } from "./format";
-import { hasPicture, KIND_INFO } from "./kinds";
+import { KIND_INFO } from "./kinds";
 
 /** Runs something and shows what went wrong. Says whether it worked. */
 export async function attempt(work: () => Promise<unknown>): Promise<boolean> {
@@ -102,9 +102,19 @@ export async function chooseKind(ids: number[], kind: Kind | null) {
   await renewAll();
 }
 
+export async function splitMaterials(ids: number[]) {
+  if (!(await attempt(() => api.splitMaterials(ids)))) return;
+  toast.success("The textures stand for themselves again");
+  await renewAll();
+}
+
+export async function forgetMapChoices(ids: number[]) {
+  if (await attempt(() => api.forgetMapChoices(ids))) await renewAll();
+}
+
 /** Pictures open large in Quarry, the rest in the program that Windows has for it. */
 export function openAsset(asset: Asset) {
-  if (hasPicture(asset.format) && !asset.missing) useDialogs.getState().open({ name: "look", id: asset.id });
+  if (asset.picture && !asset.missing) useDialogs.getState().open({ name: "look", id: asset.id });
   else void attempt(() => api.openFile(asset.id));
 }
 

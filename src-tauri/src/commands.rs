@@ -6,7 +6,8 @@ use quarry_core::assets::{Asset, Counts, Details, Filter, Sort};
 use quarry_core::formats::Kind;
 use quarry_core::libraries::Library;
 use quarry_core::scan::Problem;
-use quarry_core::{assets, libraries, thumbs, Error, Result};
+use quarry_core::maps::Map;
+use quarry_core::{assets, copies, libraries, materials, thumbs, Error, Result};
 use serde::Serialize;
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
@@ -118,6 +119,32 @@ pub fn asset_paths(app: State<App>, ids: Vec<i64>) -> Result<Vec<String>> {
 #[tauri::command(async)]
 pub fn choose_kind(app: State<App>, ids: Vec<i64>, kind: Option<Kind>) -> Result<()> {
     assets::choose_kind(&mut app.db(), &ids, kind)
+}
+
+/// Says what a texture of a material is for, or takes it out with `None`.
+#[tauri::command(async)]
+pub fn set_map(app: State<App>, asset_id: i64, file_id: i64, map: Option<Map>) -> Result<()> {
+    materials::set_map(&mut app.db(), asset_id, file_id, map)
+}
+
+#[tauri::command(async)]
+pub fn combine_textures(app: State<App>, ids: Vec<i64>, name: String) -> Result<i64> {
+    materials::combine(&mut app.db(), &ids, &name)
+}
+
+#[tauri::command(async)]
+pub fn split_materials(app: State<App>, ids: Vec<i64>) -> Result<()> {
+    materials::split(&mut app.db(), &ids)
+}
+
+#[tauri::command(async)]
+pub fn forget_map_choices(app: State<App>, ids: Vec<i64>) -> Result<()> {
+    materials::forget_choices(&mut app.db(), &ids)
+}
+
+#[tauri::command(async)]
+pub fn spare_copies(app: State<App>, ids: Vec<i64>) -> Result<(i64, i64)> {
+    copies::spare(&app.db(), &ids)
 }
 
 #[tauri::command(async)]

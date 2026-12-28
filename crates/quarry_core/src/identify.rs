@@ -3,17 +3,15 @@
 
 use std::collections::BTreeSet;
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::Read;
 use std::path::Path;
 
 use crate::formats::{Family, Format, Kind, HEAD};
+use crate::models::{self, ModelFacts};
 use crate::words;
 
-/// Larger descriptions of a glTF are not read. They have their data inside, and
-/// so name no other files.
-const LARGEST_JSON: u64 = 256 << 20;
-/// An OBJ names its materials at the start, before the points.
-const OBJ_START: u64 = 256 << 10;
+/// Goes up when files should be read again because a new version finds more in them.
+pub const READER: i64 = 1;
 const LARGEST_MTL: u64 = 16 << 20;
 
 /// How the content of a file fits its ending.
@@ -49,13 +47,14 @@ pub struct Facts {
     pub pixels: Option<(u32, u32)>,
     /// Files that this one names, relative to the root and with `/`.
     pub needs: BTreeSet<String>,
+    pub model: Option<ModelFacts>,
     /// Why something could not be read, for the list of problems.
     pub problem: Option<String>,
 }
 
 impl Facts {
     pub fn unread(content: Content) -> Self {
-        Self { content, pixels: None, needs: BTreeSet::new(), problem: None }
+        Self { content, pixels: None, needs: BTreeSet::new(), model: None, problem: None }
     }
 }
 
@@ -93,17 +92,18 @@ pub fn look(root: &Path, path: &str, format: &'static Format) -> Facts {
             .and_then(|size| Some((size.width.try_into().ok()?, size.height.try_into().ok()?)));
     }
     if facts.content != Content::Mismatch {
-        let named = match format.id {
-            "gltf" => named_by_gltf(&full),
-            "glb" => named_by_glb(&full),
-            "obj" => read_start(&full, OBJ_START).map(|text| named_by_obj(&text)),
-            "mtl" => read_start(&full, LARGEST_MTL).map(|text| named_by_mtl(&text)),
-            _ => Ok(Vec::new()),
+        let read = match format.id {
+            "mtl" => read_start(&full, LARGEST_MTL)
+                .map(|text| models::Read { facts: None, needs: named_by_mtl(&text) }),
+            // One file with a strange inside should not end the scan.
+            _ => std::panic::catch_unwind(|| models::read(&full, format))
+                .unwrap_or_else(|_| Err(std::io::Error::other("this file is damaged"))),
         };
-        match named {
-            Ok(named) => {
-                let places = named.iter().filter_map(|name| place(root, path, name));
+        match read {
+            Ok(read) => {
+                let places = read.needs.iter().filter_map(|name| place(root, path, name));
                 facts.needs = places.collect();
+                facts.model = read.facts;
             }
             Err(error) => facts.problem = Some(error.to_string()),
         }
@@ -121,82 +121,6 @@ fn read_start(path: &Path, most: u64) -> std::io::Result<String> {
     let mut bytes = Vec::new();
     File::open(path)?.take(most).read_to_end(&mut bytes)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-fn named_by_gltf(path: &Path) -> std::io::Result<Vec<String>> {
-    if std::fs::metadata(path)?.len() > LARGEST_JSON {
-        return Ok(Vec::new());
-    }
-    let bytes = std::fs::read(path)?;
-    named_in_json(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes))
-}
-
-/// A GLB has a header of 12 bytes, then the length and the kind of its first
-/// part, which is the description.
-fn named_by_glb(path: &Path) -> std::io::Result<Vec<String>> {
-    let mut file = File::open(path)?;
-    file.seek(SeekFrom::Start(12))?;
-    let mut head = [0; 8];
-    file.read_exact(&mut head)?;
-    let length = u32::from_le_bytes([head[0], head[1], head[2], head[3]]) as u64;
-    if &head[4..] != b"JSON" || length > LARGEST_JSON {
-        return Ok(Vec::new());
-    }
-    let mut json = Vec::new();
-    file.take(length).read_to_end(&mut json)?;
-    named_in_json(&json)
-}
-
-fn named_in_json(json: &[u8]) -> std::io::Result<Vec<String>> {
-    #[derive(serde::Deserialize)]
-    struct Named {
-        uri: Option<String>,
-    }
-    #[derive(serde::Deserialize)]
-    struct Description {
-        #[serde(default)]
-        buffers: Vec<Named>,
-        #[serde(default)]
-        images: Vec<Named>,
-    }
-    let all: Description = serde_json::from_slice(json)?;
-    let named = all.buffers.into_iter().chain(all.images);
-    Ok(named
-        .filter_map(|named| named.uri)
-        .filter(|uri| !uri.starts_with("data:"))
-        .map(|uri| decode_percent(&uri))
-        .collect())
-}
-
-/// `red%20brick.png` is "red brick.png".
-fn decode_percent(uri: &str) -> String {
-    let bytes = uri.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let code = bytes.get(at + 1..at + 3);
-        let code = code.and_then(|code| std::str::from_utf8(code).ok());
-        let code = code.and_then(|code| u8::from_str_radix(code, 16).ok());
-        match (bytes[at], code) {
-            (b'%', Some(code)) => {
-                out.push(code);
-                at += 3;
-            }
-            (byte, _) => {
-                out.push(byte);
-                at += 1;
-            }
-        }
-    }
-    String::from_utf8(out).unwrap_or_else(|_| uri.into())
-}
-
-fn named_by_obj(text: &str) -> Vec<String> {
-    let named = text.lines().filter_map(|line| line.trim().strip_prefix("mtllib"));
-    named
-        .map(|name| name.trim().to_string())
-        .filter(|name| !name.is_empty())
-        .collect()
 }
 
 fn named_by_mtl(text: &str) -> Vec<String> {
@@ -361,12 +285,5 @@ mod tests {
         assert_eq!(at("c.gltf", "./x.bin").as_deref(), Some("x.bin"));
         assert_eq!(at("a/c.mtl", "C:\\Users\\me\\x.png").as_deref(), Some("a/x.png"));
         assert_eq!(at("c.gltf", "../x.png").as_deref(), Some("../x.png"));
-    }
-
-    #[test]
-    fn percent_signs_are_decoded() {
-        assert_eq!(decode_percent("red%20brick.png"), "red brick.png");
-        assert_eq!(decode_percent("100%.png"), "100%.png");
-        assert_eq!(decode_percent("t%C3%BCr.png"), "tür.png");
     }
 }

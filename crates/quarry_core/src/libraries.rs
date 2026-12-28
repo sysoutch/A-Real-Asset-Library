@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
+use crate::scan::group::group;
 use crate::scan::Problem;
 use crate::{now, Error, Result};
 
@@ -223,6 +224,8 @@ pub fn forget_missing(db: &mut Connection, root_id: i64) -> Result<usize> {
         |row| row.get::<_, i64>(0),
     )?;
     step.execute("DELETE FROM files WHERE root_id = ?1 AND missing", [root_id])?;
+    // A material may have lost one of its maps.
+    group(&step, root_id)?;
     step.commit()?;
     Ok(count as usize)
 }

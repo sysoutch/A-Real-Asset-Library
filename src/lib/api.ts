@@ -7,7 +7,12 @@ export const KINDS = [
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
-export type SortBy = "name" | "added" | "modified" | "size" | "pixels" | "kind";
+export type SortBy = "name" | "added" | "modified" | "size" | "pixels" | "kind" | "triangles" | "copies";
+
+export type MapKind =
+  | "baseColor" | "normal" | "normalGl" | "normalDx" | "roughness" | "glossiness" | "metallic" | "specular"
+  | "occlusion" | "height" | "emission" | "opacity" | "orm" | "rma" | "mra" | "srm" | "metallicRoughness"
+  | "maskMap" | "metallicSmoothness" | "specularSmoothness";
 
 export interface Filter {
   libraryId?: number;
@@ -19,6 +24,13 @@ export interface Filter {
   minPixels?: number;
   addedAfter?: number;
   broken?: boolean;
+  copies?: boolean;
+  triangles?: [number, number];
+  animated?: boolean;
+  rigged?: boolean;
+  maps?: MapKind[];
+  minSize?: number;
+  powerOfTwo?: boolean;
 }
 
 export interface Root {
@@ -58,6 +70,11 @@ export interface Asset {
   lostRefs: number;
   /** The main file is empty, unreadable or not what its name says. */
   faulty: boolean;
+  /** How many textures a material is made of. 0 for everything else. */
+  maps: number;
+  triangles: number | null;
+  /** A picture can be made of it. */
+  picture: boolean;
 }
 
 export interface AssetFile {
@@ -77,6 +94,40 @@ export interface Details extends Asset {
   fullPath: string;
   files: AssetFile[];
   lost: string[];
+  model: ModelFacts | null;
+  textures: TextureMap[];
+  /** Other assets whose main file is the same. */
+  copies: { id: number; name: string; fullPath: string }[];
+}
+
+export interface TextureMap {
+  fileId: number;
+  path: string;
+  map: MapKind;
+  byHand: boolean;
+  modified: number;
+  width: number | null;
+  height: number | null;
+  size: number;
+  missing: boolean;
+}
+
+/** `null` is "the file does not say". */
+export interface ModelFacts {
+  triangles: number | null;
+  vertices: number | null;
+  meshes: number | null;
+  materials: number | null;
+  textures: number | null;
+  animations: number | null;
+  bones: number | null;
+  morphs: number | null;
+  size: [number, number, number] | null;
+  inMeters: boolean;
+  madeWith: string | null;
+  extensions: string[];
+  required: string[];
+  picture: boolean;
 }
 
 export interface Counts {
@@ -93,7 +144,7 @@ export interface ScanStatus {
   current: {
     rootId: number;
     path: string;
-    progress: { stage: "looking" | "reading" | "sorting"; done: number; total: number };
+    progress: { stage: "looking" | "reading" | "sorting" | "comparing"; done: number; total: number };
   } | null;
   waiting: number[];
 }
@@ -138,6 +189,12 @@ export const api = {
   assetDetails: (id: number) => invoke<Details>("asset_details", { id }),
   assetPaths: (ids: number[]) => invoke<string[]>("asset_paths", { ids }),
   chooseKind: (ids: number[], kind: Kind | null) => invoke<void>("choose_kind", { ids, kind }),
+  setMap: (assetId: number, fileId: number, map: MapKind | null) => invoke<void>("set_map", { assetId, fileId, map }),
+  combineTextures: (ids: number[], name: string) => invoke<number>("combine_textures", { ids, name }),
+  splitMaterials: (ids: number[]) => invoke<void>("split_materials", { ids }),
+  forgetMapChoices: (ids: number[]) => invoke<void>("forget_map_choices", { ids }),
+  /** How many files too many there are among these, and their bytes. */
+  spareCopies: (ids: number[]) => invoke<[number, number]>("spare_copies", { ids }),
   startScan: (ids: number[], everything: boolean) => invoke<void>("start_scan", { ids, everything }),
   stopScans: () => invoke<void>("stop_scans"),
   scanStatus: () => invoke<ScanStatus>("scan_status"),
@@ -164,6 +221,11 @@ export const events = {
 /** The address of a picture of an asset. A changed file has another one. */
 export function pictureOf(asset: Pick<Asset, "id" | "modified">, side: 320 | 1280): string {
   return `${convertFileSrc(String(asset.id), "thumb")}?side=${side}&v=${asset.modified}`;
+}
+
+/** The same for one texture of a material. */
+export function pictureOfFile(file: Pick<TextureMap, "fileId" | "modified">, side: 320 | 1280): string {
+  return `${convertFileSrc(`file-${file.fileId}`, "thumb")}?side=${side}&v=${file.modified}`;
 }
 
 /** Errors of the backend are objects with a sentence for people in them. */

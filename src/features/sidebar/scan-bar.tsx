@@ -9,6 +9,7 @@ import { useLibraries } from "@/stores/libraries";
 function describe({ stage, done, total }: NonNullable<ScanStatus["current"]>["progress"]) {
   if (stage === "looking") return done > 0 ? `Found ${countOf(done, "file")}` : "Looking for files";
   if (stage === "reading") return `Read ${formatCount(done)} of ${formatCount(total)}`;
+  if (stage === "comparing") return total > 0 ? `Compared ${formatCount(done)} of ${formatCount(total)}` : "Looking for duplicates";
   return "Sorting";
 }
 
@@ -17,7 +18,7 @@ export function ScanBar({ open }: { open: boolean }) {
   const { current, waiting } = useLibraries((now) => now.scan);
   if (!current) return null;
   const { progress } = current;
-  const share = progress.stage === "reading" && progress.total > 0 ? progress.done / progress.total : null;
+  const share = (progress.stage === "reading" || progress.stage === "comparing") && progress.total > 0 ? progress.done / progress.total : null;
   const name = lastPart(current.path);
   const text = describe(progress);
   if (!open) {

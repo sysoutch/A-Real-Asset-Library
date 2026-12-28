@@ -4,7 +4,7 @@ SQLite with WAL, foreign keys on. `PRAGMA user_version` is the schema version. E
 `crates/quarry_core/migrations`. A table arrives with the phase that uses it, so there are no empty tables that pretend
 to be features. The whole plan is here so that later parts fit.
 
-## Now (version 1)
+## Now (version 2)
 
 | Table | What it holds |
 | --- | --- |
@@ -17,6 +17,13 @@ to be features. The whole plan is here so that later parts fit.
 | `asset_search` | FTS5: words of the name, the folder and the format |
 | `scans`, `scan_problems` | Scan history, and files that made trouble |
 | `settings` | Key and value |
+| `models` | What is inside of a model file: triangles, vertices, materials, animations, bones, size, extensions. Empty is "the file does not say" |
+| `texture_maps` | The textures of a material and what each is for. A packed one has one entry, its channels are in `maps.rs` |
+| `map_choices` | What the user said about a texture: which material it belongs to, and as what |
+
+`files.sample` and `files.hash` are for duplicates. They are only filled for files that share their size, and then their
+sample, with another. `files.reader` says which version of the reader looked at a file, so that a new version reads it again.
+`roots.unsorted` is set while files are stored that are not in assets yet.
 
 `assets.kind` is a generated column: the user's choice if there is one, else what was found. Filters use it, and a new scan
 never overwrites the user's choice.
@@ -25,14 +32,13 @@ never overwrites the user's choice.
 
 | Phase | Tables |
 | --- | --- |
-| 2 | `materials` (asset, workflow, normal direction, tiling), `texture_maps` (material, file, map type, channel, found or set by hand, how sure), `metadata` (asset, key, value, number), `files.hash` for duplicates |
 | 3 | `thumbnails` (asset, camera, light, version). Pictures made from files need no table, their cache name says it all |
 | 4 | `tags`, `asset_tags`, `collections` (with parent and project), `collection_assets`, `favorites`, `notes` |
 | 5 | `engine_installations`, `engine_projects`, `project_assets` (asset, project, target path, source hash, written hash, options), `import_jobs`, `import_history`, `compatibility` (asset, integration, version, findings) |
 | 7 | `embeddings` (asset, model, kind, vector) |
 
 ```
-libraries 1─* roots 1─* files *─* assets 1─1 materials 1─* texture_maps *─1 files
+libraries 1─* roots 1─* files *─* assets 1─* texture_maps *─1 files
                                   assets *─* collections, tags
                                   assets *─* engine_projects   (project_assets)
 ```

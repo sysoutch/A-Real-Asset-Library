@@ -2,7 +2,7 @@ import { LinkBreak, Warning } from "@phosphor-icons/react";
 import { memo } from "react";
 import { Picture } from "@/components/picture";
 import type { Asset } from "@/lib/api";
-import { lastPart, formatDay, formatPixels, formatSize } from "@/lib/format";
+import { countOf, formatDay, formatDetail, formatSize, lastPart } from "@/lib/format";
 import { colorOf, KIND_INFO } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 
@@ -61,11 +61,11 @@ export const Tile = memo(function Tile({ asset, id, selected, focused, size }: C
         </div>
         <div className="data flex justify-between gap-2 text-xs text-ink-3">
           <span className="flex min-w-0 gap-1.5">
-            <span className="shrink-0 font-medium">{asset.formatLabel}</span>
+            <span className="shrink-0 font-medium">{asset.maps ? countOf(asset.maps, "map") : asset.formatLabel}</span>
             {/* Many assets share a name. Their folder tells them apart. */}
             <span className="truncate">{lastPart(asset.folder)}</span>
           </span>
-          <span className="shrink-0">{formatPixels(asset.width, asset.height) ?? formatSize(asset.size)}</span>
+          <span className="shrink-0">{formatDetail(asset) ?? formatSize(asset.size)}</span>
         </div>
       </div>
     </div>
@@ -80,7 +80,6 @@ export const LIST_ROW = 36;
 export const Line = memo(function Line({ asset, id, selected, focused }: CellProps) {
   if (!asset) return <div style={{ height: LIST_ROW }} />;
   const { icon: Kind, one } = KIND_INFO[asset.kind];
-  const pixels = formatPixels(asset.width, asset.height);
   return (
     <div
       id={`asset-${id}`}
@@ -107,8 +106,8 @@ export const Line = memo(function Line({ asset, id, selected, focused }: CellPro
         <Kind size={13} weight="fill" style={{ color: colorOf(asset.kind) }} className="shrink-0" />
         {one}
       </span>
-      <span className="data truncate">{asset.formatLabel}</span>
-      <span className="data hidden truncate text-right @3xl:block">{pixels}</span>
+      <span className="data truncate">{asset.maps ? countOf(asset.maps, "map") : asset.formatLabel}</span>
+      <span className="data hidden truncate text-right @3xl:block">{formatDetail(asset)}</span>
       <span className="data hidden truncate text-right @3xl:block">{formatSize(asset.size)}</span>
       <span className="data hidden truncate text-right text-ink-3 @5xl:block">{formatDay(asset.modified)}</span>
     </div>

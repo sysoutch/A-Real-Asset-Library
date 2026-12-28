@@ -132,6 +132,11 @@ impl Format {
         FORMATS.iter().find(|format| format.id == id)
     }
 
+    /// Whether [`crate::thumbs`] can make a picture of such files.
+    pub fn is_drawn(&self) -> bool {
+        self.family == Family::Picture && !matches!(self.id, "ktx2" | "psd")
+    }
+
     /// The format that the ending of a file name stands for.
     pub fn of(name: &str) -> Option<&'static Self> {
         let (base, ending) = name.rsplit_once('.')?;
