@@ -18,7 +18,8 @@ use crate::{Error, Result};
 /// Sizes that exist, so that the cache does not fill with nearly equal ones.
 pub const SIDES: [u32; 3] = [320, 1280, 2048];
 /// Pictures of models come from the viewer. A higher number makes all of them new.
-const DRAWN: u32 = 1;
+/// `DRAWN` in `src/lib/api.ts` has to go up with it.
+const DRAWN: u32 = 2;
 /// How wide the surroundings are that light a model.
 const LIGHT_WIDTH: u32 = 2048;
 const JPEG_QUALITY: u8 = 86;
@@ -33,7 +34,7 @@ pub fn get(cache: &Path, source: &Source, side: u32) -> Result<Thumb> {
     let side = SIDES.into_iter().find(|&known| side <= known).unwrap_or(SIDES[2]);
     let folder = folder_of(cache, source);
     if Format::from_id(&source.format).is_some_and(Format::is_solid) {
-        return match std::fs::read(folder.join(drawn_name(source))) {
+        return match std::fs::read(folder.join(drawn_name(source, DRAWN))) {
             Ok(bytes) if !bytes.is_empty() => Ok(Thumb { bytes, mime: "image/webp" }),
             _ => Err(Error::NotFound("There is no picture of this model yet.".into())),
         };
@@ -64,8 +65,8 @@ pub fn get(cache: &Path, source: &Source, side: u32) -> Result<Thumb> {
     Ok(Thumb { bytes, mime })
 }
 
-fn drawn_name(source: &Source) -> String {
-    format!("{}-{}-drawn{DRAWN}.webp", source.file_id, source.modified)
+fn drawn_name(source: &Source, version: u32) -> String {
+    format!("{}-{}-drawn{version}.webp", source.file_id, source.modified)
 }
 
 fn folder_of(cache: &Path, source: &Source) -> PathBuf {
@@ -83,7 +84,7 @@ pub enum Drawn {
 
 /// Whether the viewer has made a picture of a model.
 pub fn drawn(cache: &Path, source: &Source) -> Drawn {
-    match std::fs::metadata(folder_of(cache, source).join(drawn_name(source))) {
+    match std::fs::metadata(folder_of(cache, source).join(drawn_name(source, DRAWN))) {
         Ok(data) if data.len() == 0 => Drawn::Failed,
         Ok(_) => Drawn::There,
         Err(_) => Drawn::NotYet,
@@ -97,7 +98,13 @@ pub fn keep_drawn(cache: &Path, source: &Source, bytes: &[u8]) -> Result<()> {
         return Err(Error::Invalid("This is not a picture.".into()));
     }
     let folder = folder_of(cache, source);
-    write_whole(&folder, &drawn_name(source), bytes).map_err(|error| Error::file("write to", &folder, error))
+    write_whole(&folder, &drawn_name(source, DRAWN), bytes)
+        .map_err(|error| Error::file("write to", &folder, error))?;
+    // Nobody asks for those of older versions any more.
+    for version in 1..DRAWN {
+        let _ = std::fs::remove_file(folder.join(drawn_name(source, version)));
+    }
+    Ok(())
 }
 
 /// A picture as light around a model: as Radiance HDR, small enough to be quick.

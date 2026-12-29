@@ -442,9 +442,12 @@ export const events = {
     listen<ScanFinished>("scan-finished", (event) => then(event.payload)),
 };
 
+/** Goes up with `DRAWN` in `thumbs.rs`, or else the window keeps showing the old pictures of models. */
+const DRAWN = 2;
+
 /** The address of a picture of an asset. A changed file has another one. */
 export function pictureOf(asset: Pick<Asset, "id" | "modified">, side: 320 | 1280): string {
-  return `${convertFileSrc(String(asset.id), "thumb")}?side=${side}&v=${asset.modified}`;
+  return `${convertFileSrc(String(asset.id), "thumb")}?side=${side}&v=${asset.modified}-${DRAWN}`;
 }
 
 /** The same for one texture of a material. */

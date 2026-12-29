@@ -31,7 +31,21 @@ const standUp = (object: Object3D) => {
   return group;
 };
 
-type Loaded = { object: Object3D; clips?: AnimationClip[]; toMeters?: number };
+/** What A Real Engine writes into its files as the program that made them. */
+const REAL_ENGINE = "A Real Engine";
+
+/** Things of A Real Engine look along -Z, away from the camera. Others look along +Z, as glTF wants it.
+ * Only what is shown gets turned, never the file. */
+export function faceFront(object: Object3D, madeWith?: string): Object3D {
+  if (madeWith !== REAL_ENGINE) return object;
+  // Around it, because an animation may move the object itself.
+  const group = new Group();
+  group.rotation.y = Math.PI;
+  group.add(object);
+  return group;
+}
+
+type Loaded = { object: Object3D; clips?: AnimationClip[]; toMeters?: number; madeWith?: string };
 
 async function load(url: string, format: string, manager: LoadingManager, renderer: WebGLRenderer): Promise<Loaded> {
   switch (format) {
@@ -47,8 +61,8 @@ async function load(url: string, format: string, manager: LoadingManager, render
       const ktx2 = new KTX2Loader().detectSupport(renderer);
       try {
         const loader = new GLTFLoader(manager).setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
-        const { scene, animations } = await loader.loadAsync(url);
-        return { object: scene, clips: animations, toMeters: 1 };
+        const { scene, animations, asset } = await loader.loadAsync(url);
+        return { object: scene, clips: animations, toMeters: 1, madeWith: asset.generator };
       } finally {
         draco.dispose();
         ktx2.dispose();
@@ -280,7 +294,7 @@ export async function openModel(url: string, format: string, renderer: WebGLRend
   tone(loaded.object);
   const measured = measure(loaded);
   if (measured.meshes === 0 && !measured.bones) throw new Error("There is nothing to see in this file.");
-  return { object: loaded.object, clips: loaded.clips ?? [], lost: [...lost], measured, toMeters: loaded.toMeters ?? null };
+  return { object: faceFront(loaded.object, loaded.madeWith), clips: loaded.clips ?? [], lost: [...lost], measured, toMeters: loaded.toMeters ?? null };
 }
 
 /** Whiter than any paint, which hides the shape. */

@@ -6,7 +6,7 @@ search and filter all of it. Favorites, tags, notes, collections and projects ke
 Engine, Unity or Unreal, or a folder for Blender, and the app prepares models, materials, textures and skies and imports
 them into it. Your files stay where they are and are never changed.
 
-![The library: models, materials, skies and sounds as pictures, with the details of a chest on the right](docs/pictures/browse.webp)
+![The library: models, materials, skies and sounds as pictures, with the details of a brazier on the right](docs/pictures/browse.webp)
 
 <table>
   <tr>

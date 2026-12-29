@@ -113,6 +113,8 @@ all of its maps are.
 
 ## Viewer
 
+- Models that A Real Engine wrote look along -Z, so `faceFront` turns them around for the viewer and
+  the pictures. The file stays as it is, and imports do not know about it.
 - Models are opened by three.js from `model://<folder>/<path>`. That protocol only serves files that a scan has found, from
   inside of the folder. A texture that is not where the model says is looked for by name (`locate.rs`), nearest first.
 - FBX files from Unity packs often name no textures. `unity.rs` follows the `.meta` file next to the model to its `.mat`
