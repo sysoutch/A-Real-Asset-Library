@@ -1,13 +1,12 @@
 A desktop library for 3D assets: find, preview, organize and import into A Real Engine, Blender, Unity and Unreal.
 
-## New in 0.1.2
+## New in 0.1.3
 
-- Forgetting missing assets and removing a folder or library takes seconds in large libraries, not minutes.
-- The app says so while it forgets or removes something, and the question stays open until it is done.
+- Windows: an update could leave the old program in place and still report success, if something blocked the program file for a moment. The installer waits for it now, and says so if it cannot replace it.
 
-New in 0.1.1: the window opens at once with very large folders, folders that change all the time are not scanned over and over, and views, search and counts are faster.
+New in 0.1.2: forgetting missing assets and removing a folder or library takes seconds in large libraries, and the app shows that it is working on it.
 
-To update, install it over the version you have. Your libraries stay as they are. An older version cannot open them any more after that.
+To update, install it over the version you have. Your libraries stay as they are. Versions before 0.1.2 cannot open them any more after that.
 
 ## Which file
 
