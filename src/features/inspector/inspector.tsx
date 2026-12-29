@@ -19,6 +19,7 @@ import { useDialogs } from "@/stores/dialogs";
 import { INSPECTOR, isInspectorOpen, useLayout } from "@/stores/layout";
 import { findRoot, useLibraries } from "@/stores/libraries";
 import { Note } from "@/features/organize/note";
+import { Connections } from "@/features/programs/connections";
 import { Organize } from "@/features/organize/organize";
 import { useCollections } from "@/stores/collections";
 import { Maps } from "./maps";
@@ -375,6 +376,7 @@ function Overview() {
           </div>
         )}
       </div>
+      {collection?.isProject && <Connections collection={collection} />}
       {view === "copies" && <Spare />}
       {!collection && offline.length > 0 && (
         <div className="flex flex-col gap-2 px-4 pb-4">

@@ -3,10 +3,11 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { useBrowse, useRows } from "@/stores/browse";
 import { useCollections } from "@/stores/collections";
+import { useConnections } from "@/stores/connections";
 import { useDialogs } from "@/stores/dialogs";
 import { useLibraries } from "@/stores/libraries";
 import { tryPicturesAgain } from "@/components/picture";
-import { api, messageOf, type Asset, type Collection, type Kind, type ScanFinished } from "./api";
+import { api, messageOf, type Asset, type Collection, type Connection, type Kind, type ScanFinished } from "./api";
 import { countOf, formatCount, lastPart } from "./format";
 import { KIND_INFO } from "./kinds";
 
@@ -66,6 +67,20 @@ export async function exportCollection(collection: Collection) {
     const ids = await api.assetIds({ collectionId: collection.id }, "name", false);
     useDialogs.getState().open({ name: "export", ids, first: collection.name });
   });
+}
+
+/** Shows what importing assets, or all of its project, would do. */
+export async function importInto(connection: Connection, ids?: number[]) {
+  await attempt(async () => {
+    const all = ids ?? (await api.assetIds({ collectionId: connection.collectionId }, "name", false));
+    useDialogs.getState().open({ name: "import", connection, ids: all });
+  });
+}
+
+/** After a project was connected, disconnected or imported into. */
+export async function renewConnections() {
+  useConnections.getState().bump();
+  await Promise.all([useConnections.getState().load(), renewMarks()]);
 }
 
 /** Everything with a tag, wherever it is. */

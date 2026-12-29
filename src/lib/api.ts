@@ -237,6 +237,97 @@ export interface Storage {
   pictures: number;
 }
 
+/** A program that assets can be imported into. */
+export interface Program {
+  id: ProgramId;
+  name: string;
+  /** The newest version that Quarry was tried with. */
+  tested: string;
+  /** What a project of it is. */
+  project: string;
+  installations: Installation[];
+  /** The one that Quarry starts. */
+  chosen: Installation | null;
+  byHand: boolean;
+}
+
+export interface Installation {
+  path: string;
+  version: string;
+  /** Newer than what Quarry was tried with. */
+  untested: boolean;
+}
+
+export type ProgramId = "aRealEngine";
+
+/** A project of a program that belongs to a project in Quarry. */
+export interface Connection {
+  id: number;
+  collectionId: number;
+  program: ProgramId;
+  programName: string;
+  path: string;
+  name: string;
+  options: ImportOptions;
+  there: boolean;
+}
+
+export interface RecentProject {
+  path: string;
+  name: string;
+  connected: boolean;
+}
+
+export interface ImportOptions {
+  folder: string;
+  largest: number | null;
+  normals: "detect" | "up" | "down";
+  transparency: "holes" | "glass";
+  depth: number;
+  existing: "skip" | "replace" | "copy";
+}
+
+export type ImportStatus = "upToDate" | "outdated" | "changedThere" | "bothChanged" | "removed";
+
+export interface Import {
+  id: number;
+  connectionId: number;
+  assetId: number;
+  importedAt: number;
+  status: ImportStatus;
+  /** What each file is for, and where it is in the project. */
+  targets: [string, string][];
+}
+
+export interface CheckedImport {
+  id: number;
+  name: string;
+  kind: Kind;
+  status: ImportStatus | null;
+  action: "add" | "update" | "replace" | "copy" | "skip" | "impossible";
+  findings: { level: "info" | "loss" | "blocker"; text: string }[];
+  files: { path: string; how: string; replaces: boolean }[];
+  /** The settings that matter for it. */
+  uses: (keyof ImportOptions)[];
+}
+
+export interface ImportReport {
+  imported: number;
+  updated: number;
+  skipped: number;
+  files: number;
+  failed: [string, string][];
+  stopped: boolean;
+}
+
+export interface ImportEvent {
+  id: number;
+  assetName: string;
+  what: "imported" | "updated" | "failed";
+  detail: string;
+  at: number;
+}
+
 export const api = {
   libraries: () => invoke<Library[]>("libraries"),
   createLibrary: (name: string) => invoke<number>("create_library", { name }),
@@ -314,6 +405,26 @@ export const api = {
   watching: () => invoke<boolean>("watching"),
   setWatching: (on: boolean) => invoke<void>("set_watching", { on }),
   windowReady: () => invoke<void>("window_ready"),
+  programs: () => invoke<Program[]>("programs"),
+  chooseProgram: (program: ProgramId, path: string | null) => invoke<void>("choose_program", { program, path }),
+  recentProjects: (program: ProgramId) => invoke<RecentProject[]>("recent_projects", { program }),
+  connections: () => invoke<Connection[]>("connections"),
+  /** Without a collection, it makes a project with the same name. */
+  connectProject: (program: ProgramId, path: string, collection: number | null) =>
+    invoke<Connection>("connect_project", { program, path, collection }),
+  disconnectProject: (id: number) => invoke<void>("disconnect_project", { id }),
+  openProject: (id: number) => invoke<void>("open_project", { id }),
+  imports: (connection: number) => invoke<Import[]>("imports", { connection }),
+  importsOfAsset: (id: number) => invoke<Import[]>("imports_of_asset", { id }),
+  importHistory: (connection: number) => invoke<ImportEvent[]>("import_history", { connection }),
+  checkImport: (connection: number, ids: number[], options: ImportOptions) =>
+    invoke<CheckedImport[]>("check_import", { connection, ids, options }),
+  importAssets: (connection: number, ids: number[], options: ImportOptions, then: (done: number, name: string) => void) => {
+    const onProgress = new Channel<[number, string]>();
+    onProgress.onmessage = ([done, name]) => then(done, name);
+    return invoke<ImportReport>("import_assets", { connection, ids, options, onProgress });
+  },
+  stopImport: () => invoke<void>("stop_import"),
 };
 
 export const events = {

@@ -1,19 +1,21 @@
-import { ArrowBendLeftUp, Briefcase, CardsThree, Export, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { ArrowBendLeftUp, Briefcase, CardsThree, Export, PencilSimple, Plugs, Plus, Trash } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuItem, MenuLine, MenuSub } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { signOf } from "@/features/organize/collection-choices";
-import { attempt, exportCollection } from "@/lib/actions";
+import { ProgramMark } from "@/features/programs/marks";
+import { attempt, exportCollection, importInto } from "@/lib/actions";
 import { api, type Collection } from "@/lib/api";
 import { asTree, childrenOf, useCollections, wayTo } from "@/stores/collections";
+import { useConnections } from "@/stores/connections";
 import { useDialogs } from "@/stores/dialogs";
 import { useLayout } from "@/stores/layout";
 import { Row } from "./row";
 
-
 function CollectionMenu({ collection }: { collection: Collection }) {
   const all = useCollections((now) => now.collections) ?? [];
+  const connections = useConnections((now) => now.connections).filter((one) => one.collectionId === collection.id);
   const { open } = useDialogs.getState();
   // Not into itself, not into one that is inside of it, and not where it is.
   const targets = asTree(all).filter(
@@ -44,6 +46,17 @@ function CollectionMenu({ collection }: { collection: Collection }) {
       <MenuItem icon={<Export size={15} />} disabled={collection.assets === 0} onSelect={() => void exportCollection(collection)}>
         Copy to a folder…
       </MenuItem>
+      {collection.isProject && (
+        <>
+          <MenuLine />
+          {connections.map((connection) => (
+            <MenuItem key={connection.id} icon={<ProgramMark id={connection.program} size={15} />} disabled={collection.assets === 0 || !connection.there} onSelect={() => void importInto(connection)}>
+              Import into {connection.name}…
+            </MenuItem>
+          ))}
+          <MenuItem icon={<Plugs size={15} />} onSelect={() => open({ name: "connect", collection })}>Connect a program…</MenuItem>
+        </>
+      )}
       <MenuLine />
       <MenuItem danger icon={<Trash size={15} />} onSelect={() => open({ name: "removeCollection", collection })}>
         Remove {collection.isProject ? "project" : "collection"}…
@@ -105,6 +118,7 @@ export function CollectionList({ open }: { open: boolean }) {
         >
           <MenuItem icon={<CardsThree size={15} />} onSelect={() => show({ name: "newCollection", project: false })}>New collection…</MenuItem>
           <MenuItem icon={<Briefcase size={15} />} onSelect={() => show({ name: "newCollection", project: true })}>New project…</MenuItem>
+          <MenuItem icon={<Plugs size={15} />} onSelect={() => show({ name: "connect" })}>Project of another program…</MenuItem>
         </Menu>
       </div>
       <div className="mt-1 flex flex-col gap-px">

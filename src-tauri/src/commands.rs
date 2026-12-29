@@ -340,7 +340,7 @@ pub fn scan_status(app: State<App>) -> Status {
     app.scanner.status()
 }
 
-fn existing(path: &Path) -> Result<()> {
+pub fn existing(path: &Path) -> Result<()> {
     match path.exists() {
         true => Ok(()),
         false => Err(Error::NotFound(format!("{} is not there any more.", path.display()))),

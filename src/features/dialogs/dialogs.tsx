@@ -6,6 +6,9 @@ import { Export } from "./export";
 import { EditTags, ManageTags } from "./tag-dialogs";
 import { Look } from "./look";
 import { Settings } from "./settings";
+import { Connect, Disconnect } from "@/features/programs/connect";
+import { History } from "@/features/programs/history";
+import { Import } from "@/features/programs/import";
 
 export function Dialogs() {
   const dialog = useDialogs((now) => now.dialog);
@@ -25,6 +28,10 @@ export function Dialogs() {
     case "tags": return <EditTags ids={dialog.ids} />;
     case "manageTags": return <ManageTags />;
     case "export": return <Export ids={dialog.ids} first={dialog.first} />;
+    case "connect": return <Connect collection={dialog.collection} ids={dialog.ids} />;
+    case "disconnect": return <Disconnect connection={dialog.connection} />;
+    case "import": return <Import key={dialog.connection.id} connection={dialog.connection} ids={dialog.ids} />;
+    case "history": return <History connection={dialog.connection} />;
     default: return null;
   }
 }

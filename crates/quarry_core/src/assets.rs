@@ -395,7 +395,8 @@ pub struct AssetFile {
     pub missing: bool,
 }
 
-pub(crate) fn join(root: &str, path: &str) -> String {
+/// The full path of a file of a root.
+pub fn join(root: &str, path: &str) -> String {
     let mut full = PathBuf::from(root);
     full.extend(path.split('/'));
     full.to_string_lossy().into_owned()

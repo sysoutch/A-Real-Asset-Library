@@ -4,6 +4,7 @@ import { Menu } from "@/components/ui/menu";
 import { takeOut } from "@/lib/actions";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { InProjects } from "@/features/programs/in-projects";
 import { useBrowse } from "@/stores/browse";
 import { useCollections, wayTo } from "@/stores/collections";
 import { CollectionChoices, signOf, useMarks } from "./collection-choices";
@@ -58,6 +59,8 @@ export function Organize({ ids }: { ids: number[] }) {
         <TagEditor ids={ids} />
         <h3>Collections</h3>
         <InCollections ids={ids} />
+        <h3>Imported</h3>
+        <InProjects ids={ids} />
         {id !== undefined && marks && (
           <>
             <h3 className="pt-0.5">Note</h3>

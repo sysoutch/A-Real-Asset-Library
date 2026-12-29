@@ -4,7 +4,7 @@ SQLite with WAL, foreign keys on. `PRAGMA user_version` is the schema version. E
 `crates/quarry_core/migrations`. A table arrives with the phase that uses it, so there are no empty tables that pretend
 to be features. The whole plan is here so that later parts fit.
 
-## Now (version 4)
+## Now (version 5)
 
 | Table | What it holds |
 | --- | --- |
@@ -25,6 +25,10 @@ to be features. The whole plan is here so that later parts fit.
 | `tags`, `asset_tags` | Names, and which assets have them. A tag goes with its last asset |
 | `collections` | A tree with names and notes. A project is a collection at the top with `is_project` |
 | `collection_assets` | What is directly in a collection. Lists also show what is in those inside |
+| `connections` | A project of another program that belongs to a project here: program, folder, name, the settings used last |
+| `imports` | An asset is in a connected project, since when |
+| `import_files` | What was read and what was written for an import, with size, time and hash. The status is worked out from them |
+| `import_history` | What Quarry did in a project, also with assets that are gone |
 
 `files.sample` and `files.hash` are for duplicates. They are only filled for files that share their size, and then their
 sample, with another. `files.reader` says which version of the reader looked at a file, so that a new version reads it again.
@@ -37,14 +41,13 @@ never overwrites the user's choice.
 
 | Phase | Tables |
 | --- | --- |
-| 5 | `engine_installations`, `engine_projects`, `project_assets` (asset, project, target path, source hash, written hash, options), `import_jobs`, `import_history`, `compatibility` (asset, integration, version, findings) |
 | 7 | `embeddings` (asset, model, kind, vector) |
 
 ```
 libraries 1─* roots 1─* files *─* assets 1─* texture_maps *─1 files
                                   assets *─* collections, tags
-                                  assets *─* engine_projects   (project_assets)
+                                  assets *─* connections   (imports 1─* import_files)
 ```
 
-Engine facts are never columns of `assets`. They refer to it from tables of their own, so an integration can be removed
+What programs need is never in columns of `assets`. They refer to it from tables of their own, so an integration can be removed
 without touching the library.

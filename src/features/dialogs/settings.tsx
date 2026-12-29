@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Choice, Switch } from "@/components/ui/controls";
 import { Dialog } from "@/components/ui/dialog";
+import { Programs } from "@/features/programs/programs";
 import { attempt, scanEverything } from "@/lib/actions";
 import { api, type Storage } from "@/lib/api";
 import { formatSize } from "@/lib/format";
@@ -77,6 +78,7 @@ export function Settings() {
       <Setting label="Data folder" about={<span className="data select-text">{storage?.folder}</span>}>
         <span className="data shrink-0 text-ink-2">{storage && formatSize(storage.database)}</span>
       </Setting>
+      <Programs />
     </Dialog>
   );
 }

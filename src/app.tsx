@@ -13,6 +13,7 @@ import { renewAll, scanEverything, tellAboutScan } from "@/lib/actions";
 import { api, events } from "@/lib/api";
 import { useBrowse } from "@/stores/browse";
 import { useCollections } from "@/stores/collections";
+import { useConnections } from "@/stores/connections";
 import { useDialogs } from "@/stores/dialogs";
 import { NARROW, useLayout } from "@/stores/layout";
 import { useLibraries } from "@/stores/libraries";
@@ -27,7 +28,7 @@ function useBackend() {
     ];
     // Listening first, so that nothing is missed in between.
     void Promise.all(stops)
-      .then(() => Promise.all([load(), useCollections.getState().load(), useBrowse.getState().refresh(), api.scanStatus().then(setScan)]))
+      .then(() => Promise.all([load(), useCollections.getState().load(), useConnections.getState().load(), useBrowse.getState().refresh(), api.scanStatus().then(setScan)]))
       .catch(() => {})
       .finally(() => void api.windowReady());
     return () => stops.forEach((stop) => void stop.then((end) => end()));

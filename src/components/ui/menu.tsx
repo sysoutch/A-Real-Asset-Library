@@ -117,7 +117,7 @@ export function MenuSub({ icon, label, children }: { icon?: ReactNode; label: st
         <CaretRight size={12} />
       </Base.SubTrigger>
       <Base.Portal>
-        <Base.SubContent sideOffset={2} collisionPadding={8} className={PANEL}>
+        <Base.SubContent sideOffset={2} collisionPadding={8} className={cn(PANEL, "min-w-40")}>
           {children}
         </Base.SubContent>
       </Base.Portal>

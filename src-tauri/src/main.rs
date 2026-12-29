@@ -4,6 +4,7 @@
 mod commands;
 mod folders;
 mod pictures;
+mod programs;
 mod scanner;
 mod state;
 
@@ -89,6 +90,19 @@ fn main() {
             commands::watching,
             commands::set_watching,
             commands::window_ready,
+            programs::programs,
+            programs::choose_program,
+            programs::recent_projects,
+            programs::connections,
+            programs::connect_project,
+            programs::disconnect_project,
+            programs::open_project,
+            programs::imports,
+            programs::imports_of_asset,
+            programs::import_history,
+            programs::check_import,
+            programs::import_assets,
+            programs::stop_import,
         ])
         .build(tauri::generate_context!());
     match result {

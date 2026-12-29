@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Collection, Library, Root } from "@/lib/api";
+import type { Collection, Connection, Library, Root } from "@/lib/api";
 
 export type Dialog =
   | { name: "newLibrary"; folders?: string[] }
@@ -16,6 +16,11 @@ export type Dialog =
   | { name: "tags"; ids: number[] }
   | { name: "manageTags" }
   | { name: "export"; ids: number[]; first: string }
+  /** Without a collection, connecting makes a new project. `ids` are imported right after. */
+  | { name: "connect"; collection?: Collection; ids?: number[] }
+  | { name: "disconnect"; connection: Connection }
+  | { name: "import"; connection: Connection; ids: number[] }
+  | { name: "history"; connection: Connection }
   | { name: "look"; id: number }
   | { name: "combine"; ids: number[]; first: string };
 

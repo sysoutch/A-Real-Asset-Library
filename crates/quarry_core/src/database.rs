@@ -14,6 +14,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_intelligence.sql"),
     include_str!("../migrations/0003_viewer.sql"),
     include_str!("../migrations/0004_organization.sql"),
+    include_str!("../migrations/0005_programs.sql"),
 ];
 
 /// How long to wait while another connection writes.

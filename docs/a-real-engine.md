@@ -12,7 +12,7 @@ Each fact says where it comes from:
 | Way | State | Use for Quarry |
 | --- | --- | --- |
 | Files in the project folder | Documented: "Scripts, models, images and sounds are ordinary files … the editor notices" | The main way. Works with the editor closed |
-| MCP server `real_mcp --project <folder>` over standard input and output | Documented, for "any program that speaks the Model Context Protocol" | Optional second step: tell an open editor to look for new files (`project_files`), read or change materials (`material_get`, `material_set`), take a picture (`view_picture`) |
+| MCP server `real_mcp --project <folder>` over standard input and output | Documented, for "any program that speaks the Model Context Protocol" | Only for testing. The editor notices new files by itself, so an import does not need it |
 | `real_editor <project folder>` | Documented in the usage text | "Open in A Real Engine" |
 | `real_editor --export …` | Documented | Not needed |
 | `arealengine://library/<entry>` links | Documented | Only shows things of the engine's own library. No use for imports |
@@ -100,8 +100,7 @@ Colors in the file are linear, not sRGB.
 **There is no HDR import.** No `.hdr` or `.exr` is read. A scene's sky has a **Picture** field that takes an ordinary
 image, twice as wide as high (documented, landscape guide), and lights the scene from it. So an HDRI can be brought in as a
 tone-mapped PNG or JPEG, with a warning that the range of brightness is lost and the sun will light less strongly.
-Quarry puts the image into the project. Choosing it as the sky stays with the user, or goes through
-`environment_set` in an open editor.
+Quarry puts the image into the project and says where it is. Choosing it as the sky stays with the user.
 
 ## Limits that shape the integration
 
@@ -113,3 +112,9 @@ Quarry puts the image into the project. Choosing it as the sky stays with the us
 4. The engine is young and changes quickly. The integration checks the version and names the newest one that it was
    tested with.
 5. Linux has no installer key. There, the user points to the folder of the editor.
+
+## Tried
+
+On 2026-12-29 with version 0.6.0 and a copy of its game "Coin rush": 4 models (one of them a glTF in several files), 5
+materials with 2 to 7 maps, 2 skies (HDR and EXR) and a sound were imported. The editor listed all 28 files, and showed the
+models, the materials on cubes and the sky in a scene without a message in its console.

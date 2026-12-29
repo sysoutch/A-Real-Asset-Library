@@ -1,4 +1,4 @@
-import { ArrowSquareOut, ArrowsOut, CardsThree, Copy, Export, FolderMinus, FolderOpen, Shapes, Star, Swatches, Tag } from "@phosphor-icons/react";
+import { ArrowSquareIn, ArrowSquareOut, ArrowsOut, CardsThree, Copy, Export, FolderMinus, FolderOpen, Shapes, Star, Swatches, Tag } from "@phosphor-icons/react";
 import { MenuCheck, MenuItem, MenuLine, MenuSub, MenuTitle } from "@/components/ui/menu";
 import { attempt, chooseKind, copyPaths, splitMaterials, takeOut, toggleFavorites } from "@/lib/actions";
 import { api, KINDS, type Asset } from "@/lib/api";
@@ -6,6 +6,7 @@ import { countOf } from "@/lib/format";
 import { colorOf, KIND_INFO } from "@/lib/kinds";
 import { commonName } from "@/lib/names";
 import { CollectionChoices } from "@/features/organize/collection-choices";
+import { ProjectChoices } from "@/features/programs/project-choices";
 import { useBrowse, useRows } from "@/stores/browse";
 import { useCollections } from "@/stores/collections";
 import { useDialogs } from "@/stores/dialogs";
@@ -98,6 +99,9 @@ export function AssetMenu() {
       <MenuItem icon={<Export size={15} />} disabled={ids.length === 0} onSelect={() => open({ name: "export", ids, first: one?.name ?? "Assets" })}>
         Copy to a folder…
       </MenuItem>
+      <MenuSub icon={<ArrowSquareIn size={15} />} label="Import into">
+        <ProjectChoices ids={ids} />
+      </MenuSub>
       <MenuLine />
       <MenuSub icon={<Shapes size={15} />} label="Category">
         <KindChoices assets={assets} ids={ids} />

@@ -1,0 +1,23 @@
+[package]
+name = "quarry_integrations"
+description = "Brings assets into the projects of other programs. Each program is a module of its own."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+quarry_core.workspace = true
+base64 = "0.22"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+rayon = "1"
+ron = "0.12"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+tempfile = "3"

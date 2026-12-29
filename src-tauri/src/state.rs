@@ -25,6 +25,7 @@ pub struct App {
     pub scanner: Arc<Scanner>,
     pub workers: Workers,
     pub stop_export: AtomicBool,
+    pub stop_import: AtomicBool,
     db: Mutex<Connection>,
     watcher: Mutex<Watcher>,
     /// What Unity packs say about their models, per root. Built when first needed.
@@ -41,6 +42,7 @@ impl App {
             workers: Workers::start(folders.clone()),
             folders,
             stop_export: AtomicBool::new(false),
+            stop_import: AtomicBool::new(false),
             db: Mutex::new(db),
             watcher: Mutex::new(Watcher::new(move |root| on_change.add(root, false))),
             scanner,

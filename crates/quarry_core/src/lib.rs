@@ -18,6 +18,7 @@ pub mod marks;
 pub mod materials;
 pub mod measured;
 pub mod models;
+pub mod pictures;
 mod psd;
 pub mod scan;
 pub mod settings;
@@ -31,11 +32,11 @@ pub use error::{Error, Result};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Milliseconds since 1970. Times before that become 0.
-pub(crate) fn milliseconds(time: SystemTime) -> i64 {
+pub fn milliseconds(time: SystemTime) -> i64 {
     time.duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as i64)
 }
 
-pub(crate) fn now() -> i64 {
+pub fn now() -> i64 {
     milliseconds(SystemTime::now())
 }

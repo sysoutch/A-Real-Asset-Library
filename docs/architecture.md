@@ -15,8 +15,8 @@ that Quarry knows lives in its own database, which can be deleted and built agai
 │ libraries  scan  identify  assets (search)  thumbs  watch  │
 │ SQLite + FTS5                                              │
 └───────────────▲───────────────────────────────────────────┘
-┌ crates/quarry_integrations (phase 5) ──────────────────────┐
-│ trait Integration ← a_real_engine, blender, unreal, unity  │
+┌ crates/quarry_integrations ────────────────────────────────┐
+│ trait Program ← a_real_engine, later blender, unity …      │
 └────────────────────────────────────────────────────────────┘
 ```
 
@@ -44,6 +44,7 @@ crates/quarry_core/        the core
   src/marks.rs             favorites, tags, notes
   src/collections.rs       collections and projects
   src/export.rs            copying assets into a new folder
+  src/pictures.rs          opening pictures of any kind
   src/thumbs.rs            pictures from pictures, with a cache
   src/psd.rs               the flat picture in Photoshop files
   src/locate.rs            which file a model means
@@ -51,11 +52,11 @@ crates/quarry_core/        the core
   src/unity.rs             materials of Unity packs, only read
   src/watch.rs             changes on disk
   tests/                   whole scans of real folders
-crates/quarry_integrations/   phase 5
+crates/quarry_integrations/   other programs, see integrations.md
 src-tauri/                 the app
 src/                       the interface
   components/ui/           shadcn/ui parts, in Quarry's own look
-  features/                sidebar, browser, inspector, organize, dialogs, viewer
+  features/                sidebar, browser, inspector, organize, programs, dialogs, viewer
   viewer/                  three.js: opening, light, camera, materials, stills
   stores/  lib/
 docs/
@@ -150,5 +151,6 @@ A `Embedder` trait (text or picture → vector) with a local model behind it, of
 
 - Quarry never writes to, moves or deletes the user's files. Removing a library removes the index only.
 - "Copy to a folder" always makes a new folder. If it is stopped or fails, only what it wrote itself is removed.
-- Later steps that write (import, conversion) write new files and ask before replacing one.
+- An import only writes into the folder of a connected project. It writes new files, and replaces only those that Quarry
+  wrote itself, after the user said so. If it fails, the project is as before.
 - Nothing is sent anywhere. There is no account and no telemetry.
