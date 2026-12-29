@@ -362,13 +362,15 @@ export const api = {
   modelDress: (id: number) => invoke<PackMaterial[]>("model_dress", { id }),
   modelPicture: (id: number) => invoke<"notYet" | "there" | "failed">("model_picture", { id }),
   /** No bytes are "it did not work", so that nobody tries again. */
-  keepModelPicture: (asset: Pick<Asset, "id" | "modified" | "turned">, picture: ArrayBuffer, measured: Measured | null) =>
+  keepModelPicture: (asset: Pick<Asset, "id" | "modified" | "turned">, picture: ArrayBuffer, measured: Measured | null, reason?: string) =>
     invoke<void>("keep_model_picture", new Uint8Array(picture), {
       headers: {
         asset: String(asset.id),
         modified: String(asset.modified),
         turned: String(asset.turned),
         ...(measured ? { measured: JSON.stringify(measured) } : {}),
+        // Headers only take plain letters.
+        ...(reason ? { reason: encodeURIComponent(reason) } : {}),
       },
     }),
   marks: (ids: number[]) => invoke<Marks>("marks", { ids }),

@@ -80,7 +80,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev patchelf file xdg-utils \
-            xvfb dbus-x11 sqlite3 imagemagick libgl1-mesa-dri
+            xvfb dbus-x11 xdotool sqlite3 imagemagick libgl1-mesa-dri
       - run: npm ci
       - name: Test the window
         run: npm run typecheck && npm test
@@ -110,9 +110,17 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install --yes "./packages/$NAME-linux-amd64.deb"
-          export SHOT="$RUNNER_TEMP/linux.png"
-          xvfb-run --auto-servernum --server-args='-screen 0 1440x900x24' \
-            dbus-run-session -- .github/scripts/try-on-linux.sh a-real-asset-library
+          chmod +x "packages/$NAME-linux-x86_64.AppImage"
+          # There is nothing to mount an AppImage with here.
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          failed=0
+          for app in a-real-asset-library "./packages/$NAME-linux-x86_64.AppImage"; do
+            case $app in *.AppImage) kind=appimage ;; *) kind=deb ;; esac
+            echo "Trying the $kind"
+            SHOT="$RUNNER_TEMP/linux-$kind" xvfb-run --auto-servernum --server-args='-screen 0 1440x900x24' \
+              dbus-run-session -- .github/scripts/try-on-linux.sh "$app" || failed=1
+          done
+          exit "$failed"
       - uses: actions/upload-artifact@v7
         if: always() && runner.os == 'Linux'
         with:

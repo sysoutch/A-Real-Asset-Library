@@ -35,7 +35,10 @@ pub fn get(cache: &Path, source: &Source, side: u32) -> Result<Thumb> {
     let folder = folder_of(cache, source);
     if Format::from_id(&source.format).is_some_and(Format::is_solid) {
         return match std::fs::read(folder.join(drawn_name(source, DRAWN))) {
-            Ok(bytes) if !bytes.is_empty() => Ok(Thumb { bytes, mime: "image/webp" }),
+            Ok(bytes) if !bytes.is_empty() => {
+                let mime = if bytes.starts_with(PNG) { "image/png" } else { "image/webp" };
+                Ok(Thumb { bytes, mime })
+            }
             _ => Err(Error::NotFound("There is no picture of this model yet.".into())),
         };
     }
@@ -93,10 +96,13 @@ pub fn drawn(cache: &Path, source: &Source) -> Drawn {
     }
 }
 
-/// Keeps a picture that the viewer made. No bytes are "it did not work".
+/// What a PNG starts with.
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// Keeps a picture that the viewer made, as WebP or, where it cannot write that, as PNG. No bytes are "it did not work".
 pub fn keep_drawn(cache: &Path, source: &Source, bytes: &[u8]) -> Result<()> {
     let webp = bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP");
-    if !bytes.is_empty() && !webp {
+    if !bytes.is_empty() && !webp && !bytes.starts_with(PNG) {
         return Err(Error::Invalid("This is not a picture.".into()));
     }
     let folder = folder_of(cache, source);

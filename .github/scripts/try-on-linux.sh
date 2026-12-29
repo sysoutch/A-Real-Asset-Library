@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Starts the app with a library of one model, and waits until it has made a picture of it.
-# That needs the window, the database, a scan and the 3D viewer.
+# Starts the app with a library of two models, waits until it has made pictures of them, and
+# opens one. That needs the window, the database, a scan and the 3D viewer.
 set -euo pipefail
 
 app=$1
-shot=${SHOT:-linux.png}
+shot=${SHOT:-linux}
+models=2
 patience=90
 work=$(mktemp -d)
 export ASSET_LIBRARY_DATA="$work/data"
@@ -25,7 +26,7 @@ until_true() {
 start() { "$app" & running=$!; }
 has_tables() { sqlite3 "$ASSET_LIBRARY_DATA/library.db" 'SELECT 1 FROM turned LIMIT 1' >/dev/null 2>&1; }
 # An empty file would mean that the viewer tried and could not.
-has_picture() { [ -n "$(find "$ASSET_LIBRARY_DATA/pictures" -name '*-drawn*.webp' -size +0 2>/dev/null)" ]; }
+has_pictures() { [ "$(find "$ASSET_LIBRARY_DATA/pictures" -name '*-drawn*.webp' -size +0 2>/dev/null | wc -l)" -eq "$models" ]; }
 
 mkdir -p "$work/assets"
 cat > "$work/assets/pyramid.obj" <<'OBJ'
@@ -40,6 +41,14 @@ f 2 5 3
 f 3 5 4
 f 4 5 1
 OBJ
+# The same with a texture, which takes another way.
+convert -size 128x128 pattern:checkerboard -auto-level +level-colors orange,navy "$work/assets/checks.png"
+printf 'newmtl checks\nKd 1 1 1\nmap_Kd checks.png\n' > "$work/assets/textured.mtl"
+{
+  printf 'mtllib textured.mtl\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvt 0.5 1\nusemtl checks\n'
+  grep '^v ' "$work/assets/pyramid.obj"
+  printf 'f 1/1 2/2 3/3 4/4\nf 1/1 5/5 2/2\nf 2/1 5/5 3/2\nf 3/1 5/5 4/2\nf 4/1 5/5 1/2\n'
+} > "$work/assets/textured.obj"
 
 start
 until_true "$patience" has_tables || { echo "::error::The app made no database."; exit 1; }
@@ -50,8 +59,14 @@ sqlite3 "$ASSET_LIBRARY_DATA/library.db" \
 
 start
 worked=0
-until_true "$patience" has_picture || worked=1
+until_true "$patience" has_pictures || worked=1
 sleep 3
-import -window root "$shot" || true
-[ "$worked" = 0 ] || { echo "::error::The app made no picture of a model."; exit 1; }
+import -window root "$shot.png" || true
+[ "$worked" = 0 ] || { echo "::error::The app made no pictures of the models."; exit 1; }
+
+# To look at: the viewer with the first model.
+xdotool mousemove 361 205 click --repeat 2 --delay 80 1 || true
+sleep 6
+import -window root "$shot-viewer.png" || true
+kill -0 "$running" 2>/dev/null || { echo "::error::The app closed when a model was opened."; exit 1; }
 echo "The app starts, scans and shows a model."

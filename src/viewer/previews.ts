@@ -5,11 +5,15 @@ import type { Answer, Wish } from "./worker";
 
 /** A model that takes longer is most likely broken. */
 const PATIENCE = 60_000;
+const TOO_LONG = "It took too long.";
 /** Larger files wait until somebody opens them in the viewer. */
 const MOST_BYTES = 400 * 1024 * 1024;
 /** A worker starts afresh after so many, so that no memory gets lost in it. */
 const LIFETIME = 150;
 const WORKERS = navigator.hardwareConcurrency >= 8 ? 2 : 1;
+
+/** Whether workers can draw here. Nobody knows before one has: WebKit on Linux has them, but without 3D. */
+let workersDraw: boolean | null = null;
 
 type Ask = { asset: Asset; tell: Set<(worked: boolean) => void> };
 
@@ -22,12 +26,17 @@ function start() {
 }
 
 async function inWorker(wish: Wish): Promise<Answer> {
-  const own = idle.pop() ?? start();
+  let own: ReturnType<typeof start>;
+  try {
+    own = idle.pop() ?? start();
+  } catch (error) {
+    return { error: String(error) };
+  }
   own.age += 1;
   let keep = false;
   try {
     return await new Promise<Answer>((resolve) => {
-      const timer = setTimeout(() => resolve({ error: "It took too long." }), PATIENCE);
+      const timer = setTimeout(() => resolve({ error: TOO_LONG }), PATIENCE);
       own.worker.onmessage = ({ data }: MessageEvent<Answer>) => {
         keep = own.age < LIFETIME;
         clearTimeout(timer);
@@ -45,11 +54,33 @@ async function inWorker(wish: Wish): Promise<Answer> {
   }
 }
 
-/** Only the window can read XML. */
-async function inWindow(wish: Wish): Promise<Answer> {
+let last: Promise<unknown> = Promise.resolve();
+
+/** One after the other, because all of them stand in the same scene. */
+function inWindow(wish: Wish): Promise<Answer> {
+  const answer = last.then(() => takeInWindow(wish));
+  last = answer.catch(() => {});
+  return answer;
+}
+
+async function takeInWindow(wish: Wish): Promise<Answer> {
   const [{ takeStill }, { decodeAside }] = await Promise.all([import("./still"), import("./images")]);
   decodeAside();
   return takeStill(wish.url, wish.format, wish.dresses, wish.turned).catch((error: unknown) => ({ error: String(error) }));
+}
+
+async function take(wish: Wish): Promise<Answer> {
+  // Only the window can read XML.
+  if (wish.format === "dae" || workersDraw === false) return inWindow(wish);
+  const answer = await inWorker(wish);
+  if (!("error" in answer)) workersDraw = true;
+  if (workersDraw || !("error" in answer) || answer.error === TOO_LONG) return answer;
+  // It may be the file or the worker. If the window can do it, it was the worker.
+  const second = await inWindow(wish);
+  if ("error" in second) return second;
+  console.info(`Pictures of models are made in the window: ${answer.error}`);
+  workersDraw = false;
+  return second;
 }
 
 async function make(asset: Asset): Promise<boolean> {
@@ -57,10 +88,10 @@ async function make(asset: Asset): Promise<boolean> {
   if (state !== "notYet") return state === "there";
   if (asset.size > MOST_BYTES) return false;
   const wish = { url: modelUrl(asset), format: asset.format, dresses: await dressesOf(asset), turned: asset.turned };
-  const answer = await (asset.format === "dae" ? inWindow(wish) : inWorker(wish));
+  const answer = await take(wish);
   if ("error" in answer) {
     console.info(`No picture of ${asset.path}: ${answer.error}`);
-    await api.keepModelPicture(asset, new ArrayBuffer(0), null);
+    await api.keepModelPicture(asset, new ArrayBuffer(0), null, answer.error);
     return false;
   }
   await api.keepModelPicture(asset, answer.picture, answer.measured);

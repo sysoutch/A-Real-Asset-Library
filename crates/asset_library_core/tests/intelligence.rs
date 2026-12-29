@@ -215,6 +215,8 @@ fn what_the_viewer_measured_fills_gaps_and_stays() {
     assert!(keep_drawn(cache.path(), &source, b"text").is_err());
     keep_drawn(cache.path(), &source, b"").unwrap();
     assert_eq!(drawn(cache.path(), &source), Drawn::Failed);
+    keep_drawn(cache.path(), &source, b"\x89PNG\r\n\x1a\n").unwrap();
+    assert_eq!(asset_library_core::thumbs::get(cache.path(), &source, 320).unwrap().mime, "image/png");
     keep_drawn(cache.path(), &source, b"RIFF\0\0\0\0WEBPVP8 ").unwrap();
     assert_eq!(drawn(cache.path(), &source), Drawn::There);
 }

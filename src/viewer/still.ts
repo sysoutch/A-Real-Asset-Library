@@ -13,11 +13,28 @@ export interface Still {
   measured: Measured;
 }
 
-let studio: { renderer: WebGLRenderer; scene: Scene; canvas: OffscreenCanvas } | null = null;
+type Canvas = OffscreenCanvas | HTMLCanvasElement;
+
+let studio: { renderer: WebGLRenderer; scene: Scene; canvas: Canvas } | null = null;
+
+/** In the window it is a usual canvas: WebKit on Linux draws nothing in 3D on the other kind. */
+function newCanvas(): Canvas {
+  if (typeof document === "undefined") return new OffscreenCanvas(SIDE, SIDE);
+  return Object.assign(document.createElement("canvas"), { width: SIDE, height: SIDE });
+}
+
+/** Gets a PNG where the browser cannot write WebP. */
+function pictureIn(canvas: Canvas): Promise<Blob> {
+  const type = "image/webp";
+  if ("convertToBlob" in canvas) return canvas.convertToBlob({ type, quality: QUALITY });
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The picture could not be kept."))), type, QUALITY),
+  );
+}
 
 function enter() {
   if (studio) return studio;
-  const canvas = new OffscreenCanvas(SIDE, SIDE);
+  const canvas = newCanvas();
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(SIDE, SIDE, false);
   renderer.toneMapping = NeutralToneMapping;
@@ -45,7 +62,7 @@ export async function takeStill(url: string, format: string, dresses: Dress[], t
     const camera = new PerspectiveCamera(ANGLE, 1);
     frame(camera, box, bare ? jointsOf(object) : outlineOf(object));
     renderer.render(scene, camera);
-    const blob = await canvas.convertToBlob({ type: "image/webp", quality: QUALITY });
+    const blob = await pictureIn(canvas);
     return { picture: await blob.arrayBuffer(), measured };
   } finally {
     scene.remove(object, light, light.target);

@@ -190,6 +190,10 @@ pub fn keep_model_picture(app: State<App>, request: Request<'_>) -> Result<()> {
         measured::store(&db, &source, &found)?;
     }
     drop(db);
+    if let Some(reason) = header("reason") {
+        let reason = percent_encoding::percent_decode_str(reason).decode_utf8_lossy();
+        eprintln!("No picture of {}: {reason}", source.path.display());
+    }
     thumbs::keep_drawn(&app.folders.pictures(), &source, bytes)
 }
 
