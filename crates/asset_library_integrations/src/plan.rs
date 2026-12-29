@@ -207,7 +207,7 @@ impl Names {
     }
 
     fn is_free(&self, path: &str) -> bool {
-        !self.given.contains(&path.to_lowercase()) && !self.project.join(path).exists()
+        !self.given.contains(&path.to_lowercase()) && !is_there(&self.project.join(path))
     }
 
     /// `ending` with its dot.
@@ -228,6 +228,17 @@ impl Names {
         self.given.insert(path.to_lowercase());
         Target { slot, path, replaces: false }
     }
+}
+
+/// Also with other capital letters: a project may move to a system where they are the same.
+fn is_there(path: &Path) -> bool {
+    if cfg!(windows) || path.exists() {
+        return path.exists();
+    }
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else { return false };
+    let name = name.to_string_lossy().to_lowercase();
+    let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    files.into_iter().any(|entry| entry.file_name().to_string_lossy().to_lowercase() == name)
 }
 
 #[cfg(test)]

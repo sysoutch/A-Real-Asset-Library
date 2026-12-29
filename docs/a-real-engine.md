@@ -111,7 +111,7 @@ The app puts the image into the project and says where it is. Choosing it as the
 3. If the hash of the project's file differs from what the app wrote, somebody changed it. An update then has to ask.
 4. The engine is young and changes quickly. The integration checks the version and names the newest one that it was
    tested with.
-5. Linux has no installer key. There, the user points to the folder of the editor.
+5. Linux has no installer key. There, `real_editor` is found if it can be started by name, or else the user chooses it.
 
 ## Tried
 

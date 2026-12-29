@@ -33,9 +33,10 @@ static ABOUT: About = About {
     after: Some("They are in the content browser, in the folder AssetLibrary. If the project is open, that takes a few seconds."),
 };
 
-const EDITOR: &str = "Engine/Binaries/Win64/UnrealEditor.exe";
+const EDITOR: &str =
+    if cfg!(windows) { "Engine/Binaries/Win64/UnrealEditor.exe" } else { "Engine/Binaries/Linux/UnrealEditor" };
 /// The same without a window.
-const WORKER: &str = "UnrealEditor-Cmd.exe";
+const WORKER: &str = if cfg!(windows) { "UnrealEditor-Cmd.exe" } else { "UnrealEditor-Cmd" };
 const SCRIPT: &str = include_str!("../scripts/unreal.py");
 /// Below the project. In Unreal it is called "/Game".
 const CONTENT: &str = "Content";

@@ -105,6 +105,24 @@ pub fn listed(_wanted: impl Fn(&str, &str) -> bool) -> Vec<PathBuf> {
     Vec::new()
 }
 
+/// A program that can be started by its name alone, as is usual on Linux. On Windows,
+/// the list of installed programs knows more.
+pub fn on_path(name: &str) -> Vec<PathBuf> {
+    if cfg!(windows) {
+        return Vec::new();
+    }
+    let folders = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&folders).filter(|folder| folder.is_absolute()).map(|folder| folder.join(name)).collect()
+}
+
+/// Where programs keep the settings of the user.
+pub fn settings_folder() -> Option<PathBuf> {
+    if cfg!(windows) {
+        return known_folder("APPDATA");
+    }
+    known_folder("XDG_CONFIG_HOME").or_else(|| Some(known_folder("HOME")?.join(".config")))
+}
+
 /// A folder that Windows or the user's system names in the environment.
 pub fn known_folder(variable: &str) -> Option<PathBuf> {
     std::env::var_os(variable).map(PathBuf::from).filter(|path| path.is_absolute())

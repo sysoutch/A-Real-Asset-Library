@@ -1,0 +1,8 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "category": "Graphics",
+    "shortDescription": "A library for 3D models, materials, textures and sounds"
+  }
+}

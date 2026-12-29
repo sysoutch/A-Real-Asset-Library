@@ -23,12 +23,15 @@ Phases 1 to 6 of 8 are done. What comes next is in [docs/roadmap.md](docs/roadma
 
 ## Run it
 
-You need Node 20 or newer, Rust 1.85 or newer, and on Windows the C++ build tools of Visual Studio.
+You need Node 22 or newer, Rust 1.85 or newer, and
+
+- on Windows the C++ build tools of Visual Studio
+- on Linux [what Tauri needs](https://v2.tauri.app/start/prerequisites/#linux)
 
 ```sh
 npm install
 npm run tauri dev      # with live reload
-npm run tauri build    # the app and its installer, in target/release/bundle/nsis
+npm run tauri build    # the app and its installer, in target/release/bundle
 ```
 
 ## Test it
@@ -42,7 +45,16 @@ npm run typecheck
 The tests with Blender and Unreal run where those are installed, and take a few seconds each.
 
 Set `ASSET_LIBRARY_DATA` to a folder to run with a separate database, for example to try something without touching your own
-libraries. Without it, the data is in `%LOCALAPPDATA%\ch.sysout.arealassetlibrary`.
+libraries. Without it, the data is in `%LOCALAPPDATA%\ch.sysout.arealassetlibrary`, on Linux in
+`~/.local/share/ch.sysout.arealassetlibrary`.
+
+## Release it
+
+`.github/workflows/release.yml` tests the app, builds it for Windows and Linux, installs and starts both, and puts them on
+GitHub. The version is in `Cargo.toml`, `package.json` and `src-tauri/tauri.conf.json`.
+
+- To look first: Actions, Release, Run workflow. That makes a draft that only the owner sees.
+- To publish: push a tag that names the version, such as `git tag v0.1.0` and `git push origin v0.1.0`.
 
 ## Keys
 
@@ -52,7 +64,7 @@ libraries. Without it, the data is in `%LOCALAPPDATA%\ch.sysout.arealassetlibrar
 | Arrows, Page up, Page down, Home, End | Move through the assets, with Shift to select |
 | Ctrl A, Esc | Select all, select nothing |
 | Space, Enter | Look at a picture, model or material large; Enter opens other files in their program |
-| In the viewer: F, W, G, B | Show all of it, wireframe, grid, skeleton |
+| In the viewer: F, W, G, B, T | Show all of it, wireframe, grid, skeleton, turn around |
 | F, T | Favorite, tags of what is selected |
 | Ctrl C | Copy the paths |
 | F5 | Scan all folders |

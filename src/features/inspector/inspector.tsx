@@ -26,6 +26,7 @@ import { useCollections } from "@/stores/collections";
 import { Maps } from "./maps";
 import { Model } from "./model";
 import { Fact, Facts, Section } from "./parts";
+import { FILES } from "@/lib/platform";
 
 function KindButton({ assets, ids }: { assets: Asset[]; ids: number[] }) {
   const first = assets[0]?.kind;
@@ -113,8 +114,8 @@ function Copies({ asset }: { asset: Details }) {
               <span className="data block truncate font-medium">{lastPart(copy.fullPath)}</span>
               <span className="data block truncate text-xs text-ink-3 [direction:rtl]"><bdi>{copy.fullPath.slice(0, -lastPart(copy.fullPath).length - 1)}</bdi></span>
             </button>
-            <Tooltip text="Show in Explorer">
-              <Button variant="ghost" size="icon" aria-label={`Show ${copy.name} in Explorer`} onClick={() => void attempt(() => api.showInFolder(copy.id))}>
+            <Tooltip text={`Show in ${FILES}`}>
+              <Button variant="ghost" size="icon" aria-label={`Show ${copy.name} in ${FILES}`} onClick={() => void attempt(() => api.showInFolder(copy.id))}>
                 <FolderOpen size={16} />
               </Button>
             </Tooltip>
@@ -140,7 +141,7 @@ function Spare() {
       <p className="data text-xl font-semibold">{formatSize(spare[1])}</p>
       <p className="text-ink-2">
         in {countOf(spare[0], "file")} that {spare[0] === 1 ? "is a copy" : "are copies"} of others. The app does not delete files. Use “Show in
-        Explorer” to look at them, and check first that no project needs them.
+        {FILES}” to look at them, and check first that no project needs them.
       </p>
     </div>
   );
@@ -203,8 +204,8 @@ function One({ id }: { id: number }) {
           <KindButton assets={[asset]} ids={[asset.id]} />
           <div className="flex-1" />
           <FavoriteButton ids={[asset.id]} />
-          <Tooltip text="Show in Explorer">
-            <Button variant="ghost" size="icon" aria-label="Show in Explorer" disabled={asset.missing} onClick={() => void attempt(() => api.showInFolder(asset.id))}>
+          <Tooltip text={`Show in ${FILES}`}>
+            <Button variant="ghost" size="icon" aria-label={`Show in ${FILES}`} disabled={asset.missing} onClick={() => void attempt(() => api.showInFolder(asset.id))}>
               <FolderOpen size={16} />
             </Button>
           </Tooltip>

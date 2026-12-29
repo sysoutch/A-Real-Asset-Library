@@ -7,7 +7,7 @@ use asset_library_core::formats::{Family, Format, Kind};
 use asset_library_core::{Error, Result};
 
 use crate::convert::{opens, Conversion};
-use crate::installed::{known_folder, listed, newest_first, Installation};
+use crate::installed::{listed, newest_first, on_path, settings_folder, Installation};
 use crate::plan::{Make, Names, Plan};
 use crate::textures::Asset;
 use crate::{About, Found, Item, Options, Program};
@@ -26,7 +26,8 @@ static ABOUT: About = About {
     ),
 };
 
-const EXE: &str = "blender.exe";
+const EXE: &str = if cfg!(windows) { "blender.exe" } else { "blender" };
+const SETTINGS: &str = if cfg!(windows) { "Blender Foundation/Blender" } else { "blender" };
 
 impl Program for Blender {
     fn about(&self) -> &'static About {
@@ -35,12 +36,12 @@ impl Program for Blender {
 
     fn installations(&self) -> Vec<Installation> {
         let folders = listed(|_, name| name.eq_ignore_ascii_case("blender"));
-        newest_first(folders.into_iter().map(|folder| folder.join(EXE)), ABOUT.tested)
+        newest_first(folders.into_iter().map(|folder| folder.join(EXE)).chain(on_path(EXE)), ABOUT.tested)
     }
 
     /// The folders of the files that were open lately, in any version.
     fn recent(&self) -> Vec<PathBuf> {
-        let Some(home) = known_folder("APPDATA").map(|folder| folder.join("Blender Foundation/Blender")) else {
+        let Some(home) = settings_folder().map(|folder| folder.join(SETTINGS)) else {
             return Vec::new();
         };
         let versions = std::fs::read_dir(home).into_iter().flatten().flatten().map(|entry| entry.path());

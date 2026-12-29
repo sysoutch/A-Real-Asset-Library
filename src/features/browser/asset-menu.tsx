@@ -11,6 +11,7 @@ import { ProjectChoices } from "@/features/programs/project-choices";
 import { useBrowse, useRows } from "@/stores/browse";
 import { useCollections } from "@/stores/collections";
 import { useDialogs } from "@/stores/dialogs";
+import { FILES } from "@/lib/platform";
 
 /** The categories, to correct one. */
 export function KindChoices({ assets, ids }: { assets: Asset[]; ids: number[] }) {
@@ -86,7 +87,7 @@ export function AssetMenu() {
             </MenuItem>
           )}
           <MenuItem icon={<FolderOpen size={15} />} disabled={one.missing} onSelect={() => void attempt(() => api.showInFolder(one.id))}>
-            Show in Explorer
+            Show in {FILES}
           </MenuItem>
         </>
       )}

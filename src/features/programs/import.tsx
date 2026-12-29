@@ -11,6 +11,7 @@ import { countOf } from "@/lib/format";
 import { colorOf, KIND_INFO } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 import { ProgramMark } from "./marks";
+import { FILES } from "@/lib/platform";
 
 /** Typing should not check after each letter. */
 const PAUSE = 250;
@@ -283,7 +284,7 @@ function Done({ report, connection, className }: { report: ImportReport; connect
       onClose={close}
       actions={
         <>
-          <Button onClick={() => void attempt(() => api.showPath(connection.path))}>Show in Explorer</Button>
+          <Button onClick={() => void attempt(() => api.showPath(connection.path))}>Show in {FILES}</Button>
           <Button onClick={() => void attempt(() => api.openProject(connection.id))}>Open in {connection.programName}</Button>
           <Button variant="primary" onClick={close}>Done</Button>
         </>

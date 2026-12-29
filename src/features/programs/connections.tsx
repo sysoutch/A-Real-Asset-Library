@@ -12,6 +12,7 @@ import { useDialogs } from "@/stores/dialogs";
 import { useLibraries } from "@/stores/libraries";
 import { ProgramMark } from "./marks";
 import { STATUS } from "./status";
+import { FILES } from "@/lib/platform";
 
 /** In this order, what needs a look first. */
 const TELLING: ImportStatus[] = ["bothChanged", "outdated", "changedThere", "removed"];
@@ -50,7 +51,7 @@ function Card({ connection, collection }: { connection: Connection; collection: 
           }
         >
           <MenuItem icon={<Play size={15} />} disabled={!connection.there} onSelect={start}>Open in {connection.programName}</MenuItem>
-          <MenuItem icon={<FolderOpen size={15} />} disabled={!connection.there} onSelect={show}>Show in Explorer</MenuItem>
+          <MenuItem icon={<FolderOpen size={15} />} disabled={!connection.there} onSelect={show}>Show in {FILES}</MenuItem>
           <MenuItem icon={<ClockCounterClockwise size={15} />} onSelect={() => open({ name: "history", connection })}>History…</MenuItem>
           <MenuLine />
           <MenuItem icon={<Plugs size={15} />} onSelect={() => open({ name: "disconnect", connection })}>Disconnect…</MenuItem>

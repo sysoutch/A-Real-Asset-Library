@@ -8,6 +8,7 @@ import { attempt } from "@/lib/actions";
 import { api, messageOf, type Exported } from "@/lib/api";
 import { countOf, formatSize } from "@/lib/format";
 import { close, NameField } from "./library-dialogs";
+import { FILES } from "@/lib/platform";
 
 /** The next export most likely goes to the same place. */
 let lastTarget = "";
@@ -48,7 +49,7 @@ export function Export({ ids, first }: { ids: number[]; first: string }) {
         onClose={close}
         actions={
           <>
-            <Button onClick={() => void attempt(() => api.showPath(done.folder))}>Show in Explorer</Button>
+            <Button onClick={() => void attempt(() => api.showPath(done.folder))}>Show in {FILES}</Button>
             <Button variant="primary" onClick={close}>Done</Button>
           </>
         }

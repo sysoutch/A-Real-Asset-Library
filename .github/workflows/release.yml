@@ -1,0 +1,164 @@
+# Tests the app, builds it for Windows and Linux, and puts both on GitHub as a release.
+#
+# A release is made by pushing a tag that names the version:
+#   git tag v0.1.0
+#   git push origin v0.1.0
+# Started by hand instead (Actions, Release, Run workflow), it makes a draft that
+# only the owner sees, to look at before anything is public.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release at a time. A second one waits instead of cutting in.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Before anything long starts.
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: All files name the same version, and so does the tag
+        id: version
+        run: |
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          cargo=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          npm=$(jq -r .version package.json)
+          if [ "$version" != "$cargo" ] || [ "$version" != "$npm" ]; then
+            echo "::error::tauri.conf.json says $version, Cargo.toml $cargo and package.json $npm."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not fit version $version."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.name }}
+    needs: version
+    runs-on: ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            system: windows-latest
+          # An old one on purpose: the app then also runs on systems from 2022 on.
+          - name: Linux
+            system: ubuntu-22.04
+    env:
+      NAME: a-real-asset-library-${{ needs.version.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: What Tauri needs on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev patchelf file xdg-utils \
+            xvfb dbus-x11 sqlite3 imagemagick libgl1-mesa-dri
+      - run: npm ci
+      - name: Test the window
+        run: npm run typecheck && npm test
+      - name: Test the rest
+        run: cargo test --locked -p asset_library_core -p asset_library_integrations
+      - name: Build
+        run: npm run tauri build
+
+      - name: Collect
+        run: |
+          mkdir -p packages
+          bundle=target/release/bundle
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "$bundle"/nsis/*-setup.exe "packages/$NAME-windows-setup.exe"
+          else
+            cp "$bundle"/deb/*.deb "packages/$NAME-linux-amd64.deb"
+            cp "$bundle"/appimage/*.AppImage "packages/$NAME-linux-x86_64.AppImage"
+          fi
+          cd packages && for file in *; do sha256sum "$file" > "$file.sha256"; done
+
+      # A package that builds may still not start.
+      - name: Install and start it on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .github/scripts/try-on-windows.ps1 "packages/$env:NAME-windows-setup.exe"
+      - name: Install and start it on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install --yes "./packages/$NAME-linux-amd64.deb"
+          export SHOT="$RUNNER_TEMP/linux.png"
+          xvfb-run --auto-servernum --server-args='-screen 0 1440x900x24' \
+            dbus-run-session -- .github/scripts/try-on-linux.sh a-real-asset-library
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: picture-of-linux
+          path: ${{ runner.temp }}/linux*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ runner.os }}
+          path: packages/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Release
+    # Only when both systems are built and tried.
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          options=(--title "A Real Asset Library $VERSION" --notes-file .github/release-notes.md)
+          draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [ "$draft" = false ]; then
+            echo "::error::$tag is released already. Raise the version first."
+            exit 1
+          fi
+          # A draft from a run started by hand makes room.
+          if [ "$draft" = true ]; then gh release delete "$tag" --yes; fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            options+=(--verify-tag)
+          else
+            options+=(--draft --target "$GITHUB_SHA")
+          fi
+          gh release create "$tag" packages/* "${options[@]}"

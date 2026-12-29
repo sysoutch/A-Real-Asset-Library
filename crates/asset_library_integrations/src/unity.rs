@@ -10,7 +10,7 @@ use asset_library_core::{Error, Result};
 use serde_json::{json, Value};
 
 use crate::convert::{opens, pictures_of, Conversion};
-use crate::installed::{known_folder, newest_first, numbers, Installation};
+use crate::installed::{known_folder, newest_first, numbers, settings_folder, Installation};
 use crate::pictures::{Fill, Green, Recipe};
 use crate::plan::{Make, Names, Plan};
 use crate::textures::{Asset, Look, Surfaces};
@@ -26,7 +26,9 @@ static ABOUT: About = About {
     after: Some("Unity makes the materials as soon as its window is in front. That can take a moment."),
 };
 
-const EXE: &str = "Editor/Unity.exe";
+const EXE: &str = if cfg!(windows) { "Editor/Unity.exe" } else { "Editor/Unity" };
+/// The folder in which the hub keeps its settings.
+const HUB: &str = if cfg!(windows) { "UnityHub" } else { "unityhub" };
 const VERSION: &str = "ProjectSettings/ProjectVersion.txt";
 const ASSETS: &str = "Assets";
 /// Of a surface without a map that says it.
@@ -58,9 +60,9 @@ fn has_hdrp(project: &Path) -> bool {
 
 /// Where the hub puts editors, and where the user told it to.
 fn editors() -> Vec<PathBuf> {
-    let usual = known_folder("ProgramFiles").map(|folder| folder.join("Unity/Hub/Editor"));
-    let own = known_folder("APPDATA").and_then(|folder| {
-        let text = std::fs::read_to_string(folder.join("UnityHub/secondaryInstallPath.json")).ok()?;
+    let usual = known_folder(if cfg!(windows) { "ProgramFiles" } else { "HOME" }).map(|folder| folder.join("Unity/Hub/Editor"));
+    let own = settings_folder().and_then(|folder| {
+        let text = std::fs::read_to_string(folder.join(HUB).join("secondaryInstallPath.json")).ok()?;
         serde_json::from_str::<PathBuf>(&text).ok().filter(|path| path.is_absolute())
     });
     let folders = usual.into_iter().chain(own).filter_map(|folder| std::fs::read_dir(folder).ok());
@@ -78,7 +80,7 @@ impl Program for Unity {
 
     /// The list of the hub. It is not documented, so it may look different one day.
     fn recent(&self) -> Vec<PathBuf> {
-        let file = known_folder("APPDATA").map(|folder| folder.join("UnityHub/projects-v1.json"));
+        let file = settings_folder().map(|folder| folder.join(HUB).join("projects-v1.json"));
         let text = file.and_then(|file| std::fs::read_to_string(file).ok());
         let list = text.and_then(|text| serde_json::from_str::<Value>(&text).ok());
         let Some(projects) = list.as_ref().and_then(|list| list["data"].as_object()) else { return Vec::new() };

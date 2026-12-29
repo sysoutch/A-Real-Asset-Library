@@ -13,7 +13,7 @@ use serde::Deserialize;
 
 use crate::convert::{opens, Conversion};
 use crate::gltf::{Document, Pack};
-use crate::installed::{known_folder, listed, newest_first, Installation};
+use crate::installed::{known_folder, listed, newest_first, on_path, settings_folder, Installation};
 use crate::pictures::{Fill, Green, Recipe};
 use crate::plan::{Make, Names, Plan};
 use crate::textures::{as_is, Asset, Look, Ready, Surfaces};
@@ -31,7 +31,7 @@ static ABOUT: About = About {
 
 /// How Windows lists it, going by its installer.
 const LISTED: &str = "{994E010A-CE74-4763-9A1A-8320861F4D9A}_is1";
-const EDITOR: &str = "real_editor.exe";
+const EDITOR: &str = if cfg!(windows) { "real_editor.exe" } else { "real_editor" };
 const PROJECT: &str = "project.ron";
 /// All that the engine's glTF reader knows. It refuses files that need any other.
 const EXTENSIONS: [&str; 5] = [
@@ -54,13 +54,13 @@ impl Program for ARealEngine {
     fn installations(&self) -> Vec<Installation> {
         let usual = known_folder("LOCALAPPDATA").map(|folder| folder.join("Programs/A Real Engine"));
         let folders = listed(|key, _| key == LISTED).into_iter().chain(usual);
-        newest_first(folders.map(|folder| folder.join(EDITOR)), ABOUT.tested)
+        newest_first(folders.map(|folder| folder.join(EDITOR)).chain(on_path(EDITOR)), ABOUT.tested)
     }
 
     /// The hub of the engine keeps this list. It is not documented, so it may be missing
     /// or look different one day.
     fn recent(&self) -> Vec<PathBuf> {
-        let file = known_folder("APPDATA").map(|folder| folder.join("RealEngine/recent.ron"));
+        let file = settings_folder().map(|folder| folder.join("RealEngine/recent.ron"));
         let text = file.and_then(|file| std::fs::read_to_string(file).ok());
         text.and_then(|text| ron::from_str(&text).ok()).unwrap_or_default()
     }

@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { attempt } from "@/lib/actions";
 import { api, type Program } from "@/lib/api";
+import { IS_WINDOWS } from "@/lib/platform";
 import { useConnections } from "@/stores/connections";
 import { versionOf } from "./connect";
 import { ProgramMark } from "./marks";
@@ -14,7 +15,7 @@ export function Programs() {
   useEffect(() => void load(), []);
   const choose = (program: Program) =>
     attempt(async () => {
-      const path = await open({ title: `Where is ${program.name}?`, filters: [{ name: "Programs", extensions: ["exe"] }] });
+      const path = await open({ title: `Where is ${program.name}?`, filters: IS_WINDOWS ? [{ name: "Programs", extensions: ["exe"] }] : [] });
       if (!path) return;
       await api.chooseProgram(program.id, path);
       await load();

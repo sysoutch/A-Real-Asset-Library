@@ -15,6 +15,7 @@ import { useDialogs } from "@/stores/dialogs";
 import { useLayout } from "@/stores/layout";
 import { useLibraries } from "@/stores/libraries";
 import { Row } from "./row";
+import { FILES } from "@/lib/platform";
 
 function Subfolders({ folders, root, depth }: { folders: Folder[]; root: Root; depth: number }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -50,7 +51,7 @@ function RootMenu({ root }: { root: Root }) {
   return (
     <>
       <MenuItem icon={<FolderOpen size={15} />} disabled={root.state === "offline"} onSelect={() => void attempt(() => api.showFolder(root.id))}>
-        Open in Explorer
+        Open in {FILES}
       </MenuItem>
       <MenuItem icon={<ArrowsClockwise size={15} />} onSelect={() => void attempt(() => api.startScan([root.id], false))}>
         Scan for changes
