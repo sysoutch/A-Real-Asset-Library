@@ -8,12 +8,16 @@ them into it. Your files stay where they are and are never changed.
 
 ![The library: models, materials, skies and sounds as pictures, with the details of a chest on the right](docs/pictures/browse.webp)
 
-| | |
-| --- | --- |
-| ![A horse that walks, lit by a sky out of the library](docs/pictures/viewer.webp) | ![Cobblestones on a sphere](docs/pictures/material.webp) |
-| Look at models with their animations, in the light of your own skies | See a set of textures as the material that it makes |
-| ![The check before an import into A Real Engine](docs/pictures/import.webp) | ![A project in the light theme, with the tags, note and maps of a material](docs/pictures/light.webp) |
-| Before an import, read what will happen to each asset | Projects, tags and notes, also in a light theme |
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/pictures/viewer.webp" alt="A horse that walks, lit by a sky out of the library"><br>Look at models with their animations, in the light of your own skies</td>
+    <td width="50%" valign="top"><img src="docs/pictures/material.webp" alt="Cobblestones on a sphere"><br>See a set of textures as the material that it makes</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/pictures/import.webp" alt="The check before an import into A Real Engine"><br>Before an import, read what will happen to each asset</td>
+    <td width="50%" valign="top"><img src="docs/pictures/light.webp" alt="A project in the light theme, with the tags, note and maps of a material"><br>Projects, tags and notes, also in a light theme</td>
+  </tr>
+</table>
 
 Phases 1 to 6 of 8 are done. What comes next is in [docs/roadmap.md](docs/roadmap.md).
 
