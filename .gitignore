@@ -4,3 +4,5 @@ target/
 src-tauri/gen/
 *.log
 .DS_Store
+# Points to a database on this computer.
+taskitty.json

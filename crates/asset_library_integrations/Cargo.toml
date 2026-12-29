@@ -3,6 +3,7 @@ name = "asset_library_integrations"
 description = "Brings assets into the projects of other programs. Each program is a module of its own."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

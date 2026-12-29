@@ -54,3 +54,8 @@ libraries. Without it, the data is in `%LOCALAPPDATA%\ch.sysout.arealassetlibrar
 | `src-tauri` | The window, the commands for the interface, watching folders |
 | `src` | The interface, in React |
 | `docs` | [Architecture](docs/architecture.md), [database](docs/database.md), [integrations](docs/integrations.md), [A Real Engine](docs/a-real-engine.md), [roadmap](docs/roadmap.md) |
+
+## License
+
+[MIT](LICENSE). Icons are from Phosphor (MIT), the marks of the programs from Simple Icons (CC0). Names and logos of other
+programs belong to their owners. The libraries and fonts that the app uses have their own licenses.

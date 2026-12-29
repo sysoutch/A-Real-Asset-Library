@@ -3,6 +3,7 @@ name = "asset_library_core"
 description = "Libraries, scanning, identification and search. Knows nothing about windows or engines."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]
