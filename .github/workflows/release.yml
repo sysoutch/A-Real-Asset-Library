@@ -119,10 +119,17 @@ jobs:
           cd packages && for file in *; do sha256sum "$file" > "$file.sha256"; done
 
       # A package that builds may still not start.
-      - name: Install and start it on Windows
+      - name: Update to it and start it on Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: .github/scripts/try-on-windows.ps1 "packages/$env:NAME-windows-setup.exe"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The version that people have now, to update it like they do.
+          gh release download --pattern '*-windows-setup.exe' --dir older
+          if ($LASTEXITCODE) { throw 'The latest release could not be downloaded.' }
+          $older = (Get-Item older/*-windows-setup.exe).FullName
+          .github/scripts/try-on-windows.ps1 "packages/$env:NAME-windows-setup.exe" -Older $older
       - name: Install and start it on Linux
         if: runner.os == 'Linux'
         run: |
