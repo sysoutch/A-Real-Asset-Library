@@ -12,12 +12,14 @@ interface Props {
   /** Buttons at the bottom, the main one last. */
   actions?: ReactNode;
   className?: string;
+  /** Something is being done that cannot be stopped, so it stays open until then. */
+  locked?: boolean;
   onClose: () => void;
 }
 
-export function Dialog({ title, about, children, actions, className, onClose }: Props) {
+export function Dialog({ title, about, children, actions, className, locked = false, onClose }: Props) {
   return (
-    <Base.Root open onOpenChange={(open) => !open && onClose()}>
+    <Base.Root open onOpenChange={(open) => !open && !locked && onClose()}>
       <Base.Portal>
         <Base.Overlay className="fixed inset-0 z-40 animate-fade bg-black/55" />
         <Base.Content
@@ -37,7 +39,7 @@ export function Dialog({ title, about, children, actions, className, onClose }: 
               {about && <Base.Description className="mt-1 break-words text-ink-2">{about}</Base.Description>}
             </div>
             <Base.Close asChild>
-              <Button variant="ghost" size="icon" aria-label="Close" className="-mr-2">
+              <Button variant="ghost" size="icon" aria-label="Close" disabled={locked} className="-mr-2">
                 <X size={15} />
               </Button>
             </Base.Close>

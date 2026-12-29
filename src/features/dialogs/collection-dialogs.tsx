@@ -100,6 +100,7 @@ export function RemoveCollection({ collection }: { collection: Collection }) {
     <Confirm
       title={`Remove “${collection.name}”?`}
       action={collection.isProject ? "Remove project" : "Remove collection"}
+      doing="Removing…"
       onYes={async () => {
         await api.removeCollection(collection.id);
         const { scope, enter } = useBrowse.getState();

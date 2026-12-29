@@ -146,6 +146,7 @@ export function Disconnect({ connection }: { connection: Connection }) {
     <Confirm
       title={`Disconnect “${connection.name}”?`}
       action="Disconnect"
+      doing="Disconnecting…"
       onYes={async () => {
         await api.disconnectProject(connection.id);
         await renewConnections();

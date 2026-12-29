@@ -1,6 +1,7 @@
 import { Folder, FolderPlus, X } from "@phosphor-icons/react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
+import { Spinner } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/controls";
 import { Dialog } from "@/components/ui/dialog";
@@ -129,16 +130,36 @@ export function RenameLibrary({ library }: { library: Library }) {
   );
 }
 
-export function Confirm({ title, action, children, onYes }: { title: string; action: string; children: ReactNode; onYes: () => Promise<unknown> }) {
+/** What is done faster needs no word about it, which would only flash. */
+const QUICK = 250;
+
+interface Question {
+  title: string;
+  action: string;
+  /** What to say while it is being done, such as "Removing…". */
+  doing: string;
+  children: ReactNode;
+  onYes: () => Promise<unknown>;
+}
+
+export function Confirm({ title, action, doing, children, onYes }: Question) {
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) return setSlow(false);
+    const timer = setTimeout(() => setSlow(true), QUICK);
+    return () => clearTimeout(timer);
+  }, [busy]);
   return (
     <Dialog
       title={title}
       about={children}
+      locked={busy}
       onClose={close}
       actions={
         <>
-          <Button autoFocus onClick={close}>Cancel</Button>
+          <p role="status" className="mr-auto flex items-center gap-2 text-ink-2">{slow && <><Spinner />{doing}</>}</p>
+          <Button autoFocus disabled={busy} onClick={close}>Cancel</Button>
           <Button
             variant="danger"
             disabled={busy}
@@ -169,6 +190,7 @@ export function RemoveLibrary({ library }: { library: Library }) {
     <Confirm
       title={`Remove “${library.name}”?`}
       action="Remove library"
+      doing="Removing…"
       onYes={async () => {
         await api.removeLibrary(library.id);
         await leave({ libraryId: library.id });
@@ -184,6 +206,7 @@ export function RemoveFolder({ root }: { root: Root }) {
     <Confirm
       title={`Remove “${lastPart(root.path)}” from the library?`}
       action="Remove folder"
+      doing="Removing…"
       onYes={async () => {
         await api.removeFolder(root.id);
         await leave({ rootId: root.id });
@@ -200,6 +223,7 @@ export function ForgetMissing({ root }: { root: Root }) {
     <Confirm
       title={`Forget ${countOf(root.missing, "missing asset")}?`}
       action="Forget them"
+      doing="Forgetting…"
       onYes={async () => {
         const count = await api.forgetMissing(root.id);
         toast.success(`${countOf(count, "missing asset")} forgotten`);
