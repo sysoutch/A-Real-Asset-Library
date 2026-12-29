@@ -207,6 +207,8 @@ pub struct Asset {
     pub found_kind: Option<String>,
     pub format: String,
     pub format_label: String,
+    /// Where the main file is, below its root.
+    pub path: String,
     pub folder: String,
     pub root_id: i64,
     pub size: i64,
@@ -222,8 +224,10 @@ pub struct Asset {
     /// Materials made of textures have several, all others 0.
     pub maps: i64,
     pub triangles: Option<i64>,
-    /// A picture can be made of its main file.
+    /// A picture can be made of it.
     pub picture: bool,
+    /// The viewer can open it, and makes its picture too.
+    pub solid: bool,
 }
 
 const COLUMNS: &str = "a.id, a.name, a.kind, CASE WHEN a.chosen_kind IS NOT NULL THEN a.found_kind END,
@@ -232,13 +236,18 @@ const COLUMNS: &str = "a.id, a.name, a.kind, CASE WHEN a.chosen_kind IS NOT NULL
     EXISTS (SELECT 1 FROM files WHERE id = a.file_id AND content IN ('empty', 'mismatch', 'unreadable')),
     (SELECT COUNT(*) FROM texture_maps WHERE asset_id = a.id),
     (SELECT triangles FROM models WHERE file_id = a.file_id),
-    (SELECT picture FROM models WHERE file_id = a.file_id)";
+    (SELECT picture FROM models WHERE file_id = a.file_id),
+    (SELECT path FROM files WHERE id = a.file_id)";
 
 fn read_asset(row: &rusqlite::Row) -> rusqlite::Result<Asset> {
     let format: String = row.get(4)?;
     let inside: Option<bool> = row.get(18)?;
+    let known = Format::from_id(&format);
+    let solid = known.is_some_and(Format::is_solid);
     Ok(Asset {
-        picture: inside.unwrap_or(false) || Format::from_id(&format).is_some_and(Format::is_drawn),
+        picture: solid || inside.unwrap_or(false) || known.is_some_and(Format::is_drawn),
+        solid,
+        path: row.get(19)?,
         id: row.get(0)?,
         name: row.get(1)?,
         kind: row.get(2)?,
@@ -474,6 +483,19 @@ fn find_source(db: &Connection, which: &str, id: i64) -> Result<Source> {
     })
     .optional()?
     .ok_or_else(gone)
+}
+
+/// The root of an asset with its path and the time of its last scan, and the path of
+/// the main file.
+pub fn place(db: &Connection, id: i64) -> Result<(i64, PathBuf, PathBuf, Option<i64>)> {
+    let source = source(db, id)?;
+    let mut find = db.prepare_cached(
+        "SELECT roots.id, roots.path, roots.scanned_at FROM assets JOIN roots ON roots.id = root_id
+         WHERE assets.id = ?1",
+    )?;
+    let (root, path, scanned) =
+        find.query_row([id], |row| Ok((row.get(0)?, row.get::<_, String>(1)?, row.get(2)?)))?;
+    Ok((root, path.into(), source.path, scanned))
 }
 
 /// The full path of the main file of each asset.

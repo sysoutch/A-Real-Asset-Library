@@ -58,6 +58,8 @@ export interface Asset {
   foundKind: Kind | null;
   format: string;
   formatLabel: string;
+  /** Where the main file is, below its root. */
+  path: string;
   folder: string;
   rootId: number;
   size: number;
@@ -75,6 +77,8 @@ export interface Asset {
   triangles: number | null;
   /** A picture can be made of it. */
   picture: boolean;
+  /** The viewer can open it, and makes its picture too. */
+  solid: boolean;
 }
 
 export interface AssetFile {
@@ -128,6 +132,29 @@ export interface ModelFacts {
   extensions: string[];
   required: string[];
   picture: boolean;
+}
+
+/** A material that a Unity pack gives to a model. */
+export interface PackMaterial {
+  name: string;
+  textures: { map: MapKind; path: string; scale: [number, number] }[];
+  color: [number, number, number, number] | null;
+  metallic: number | null;
+  smoothness: number | null;
+  cutoff: number | null;
+  transparent: boolean;
+}
+
+/** What the viewer finds out about a model. */
+export interface Measured {
+  triangles: number;
+  vertices: number;
+  meshes: number;
+  materials: number;
+  animations: number;
+  bones: number;
+  size: [number, number, number] | null;
+  inMeters: boolean;
 }
 
 export interface Counts {
@@ -195,6 +222,17 @@ export const api = {
   forgetMapChoices: (ids: number[]) => invoke<void>("forget_map_choices", { ids }),
   /** How many files too many there are among these, and their bytes. */
   spareCopies: (ids: number[]) => invoke<[number, number]>("spare_copies", { ids }),
+  modelDress: (id: number) => invoke<PackMaterial[]>("model_dress", { id }),
+  modelPicture: (id: number) => invoke<"notYet" | "there" | "failed">("model_picture", { id }),
+  /** No bytes are "it did not work", so that nobody tries again. */
+  keepModelPicture: (asset: Pick<Asset, "id" | "modified">, picture: ArrayBuffer, measured: Measured | null) =>
+    invoke<void>("keep_model_picture", new Uint8Array(picture), {
+      headers: {
+        asset: String(asset.id),
+        modified: String(asset.modified),
+        ...(measured ? { measured: JSON.stringify(measured) } : {}),
+      },
+    }),
   startScan: (ids: number[], everything: boolean) => invoke<void>("start_scan", { ids, everything }),
   stopScans: () => invoke<void>("stop_scans"),
   scanStatus: () => invoke<ScanStatus>("scan_status"),
@@ -224,8 +262,23 @@ export function pictureOf(asset: Pick<Asset, "id" | "modified">, side: 320 | 128
 }
 
 /** The same for one texture of a material. */
-export function pictureOfFile(file: Pick<TextureMap, "fileId" | "modified">, side: 320 | 1280): string {
+export function pictureOfFile(file: Pick<TextureMap, "fileId" | "modified">, side: 320 | 1280 | 2048): string {
   return `${convertFileSrc(`file-${file.fileId}`, "thumb")}?side=${side}&v=${file.modified}`;
+}
+
+/** The address of the main file of an asset. Files next to it can be reached from there. */
+export function modelUrl(asset: Pick<Asset, "rootId" | "path">): string {
+  return fileUrl(asset.rootId, asset.path);
+}
+
+export function fileUrl(rootId: number, path: string): string {
+  // `convertFileSrc` would hide the slashes, and the way to the neighbors with them.
+  return convertFileSrc("", "model") + [rootId, ...path.split("/").map(encodeURIComponent)].join("/");
+}
+
+/** An asset as light for the viewer. */
+export function lightUrl(asset: Pick<Asset, "id" | "modified">): string {
+  return `${convertFileSrc(`light-${asset.id}`, "thumb")}?v=${asset.modified}`;
 }
 
 /** Errors of the backend are objects with a sentence for people in them. */

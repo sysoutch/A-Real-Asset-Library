@@ -47,6 +47,15 @@ pub struct Read {
     pub needs: Vec<String>,
 }
 
+/// What the materials of a model are called, for those formats that packs dress up.
+pub fn material_names(path: &Path) -> std::io::Result<Vec<String>> {
+    if !path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("fbx")) {
+        return Ok(Vec::new());
+    }
+    let read = fbx::read(BufReader::new(File::open(path)?))?;
+    Ok(read.map(|(_, names)| names).unwrap_or_default())
+}
+
 fn damaged(what: &str) -> Error {
     Error::new(ErrorKind::InvalidData, what)
 }
@@ -61,7 +70,7 @@ pub fn read(path: &Path, format: &Format) -> std::io::Result<Read> {
         "obj" => mesh::read_obj(open()?)?,
         "stl" => facts(mesh::read_stl(open()?, std::fs::metadata(path)?.len())?),
         "ply" => facts(mesh::read_ply(open()?)?),
-        "fbx" => fbx::read(open()?)?.map(facts).unwrap_or_default(),
+        "fbx" => fbx::read(open()?)?.map(|(all, _)| facts(all)).unwrap_or_default(),
         "blend" => facts(blend::read(path)?),
         _ => Read::default(),
     })

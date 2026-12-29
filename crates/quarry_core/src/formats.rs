@@ -134,7 +134,12 @@ impl Format {
 
     /// Whether [`crate::thumbs`] can make a picture of such files.
     pub fn is_drawn(&self) -> bool {
-        self.family == Family::Picture && !matches!(self.id, "ktx2" | "psd")
+        self.family == Family::Picture && self.id != "ktx2"
+    }
+
+    /// Whether the viewer can open such files.
+    pub fn is_solid(&self) -> bool {
+        matches!(self.id, "glb" | "gltf" | "fbx" | "obj" | "stl" | "usd" | "usdz" | "ply" | "dae")
     }
 
     /// The format that the ending of a file name stands for.

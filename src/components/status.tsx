@@ -1,6 +1,8 @@
-import { Warning, WarningCircle } from "@phosphor-icons/react";
+import { CircleNotch, Warning, WarningCircle } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+
+export const Spinner = () => <CircleNotch size={16} className="animate-spin text-ink-3" />;
 
 /** Something about an asset or a folder that the user should know. */
 export function Notice({ tone, children, action }: { tone: "warn" | "danger"; children: ReactNode; action?: ReactNode }) {

@@ -11,7 +11,7 @@ use crate::models::{self, ModelFacts};
 use crate::words;
 
 /// Goes up when files should be read again because a new version finds more in them.
-pub const READER: i64 = 1;
+pub const READER: i64 = 2;
 const LARGEST_MTL: u64 = 16 << 20;
 
 /// How the content of a file fits its ending.

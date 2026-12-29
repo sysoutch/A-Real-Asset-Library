@@ -1,4 +1,4 @@
-import { ArrowSquareOut, ArrowsOut, CaretDown, Copy, FolderOpen, LinkBreak, Swatches } from "@phosphor-icons/react";
+import { ArrowSquareOut, ArrowsOut, CaretDown, Copy, Cube, FolderOpen, LinkBreak, Swatches } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { Picture } from "@/components/picture";
 import { Notice } from "@/components/status";
@@ -167,7 +167,7 @@ function One({ id }: { id: number }) {
         <button
           type="button"
           disabled={!picture}
-          aria-label="View large"
+          aria-label={asset.solid ? "View in 3D" : "View large"}
           onClick={look}
           style={{ aspectRatio: width && height && !failed ? clamp(width / height, 1, 2.4) : 1.6 }}
           className="block max-h-[42vh] w-full overflow-hidden bg-mat -outline-offset-2"
@@ -176,7 +176,7 @@ function One({ id }: { id: number }) {
         </button>
         {picture && (
           <span aria-hidden className="pointer-events-none absolute right-3 bottom-3 flex size-7 items-center justify-center rounded-md bg-black/55 text-white opacity-0 transition-opacity group-hover:opacity-100">
-            <ArrowsOut size={15} />
+            {asset.solid ? <Cube size={15} /> : <ArrowsOut size={15} />}
           </span>
         )}
       </div>
@@ -215,7 +215,7 @@ function One({ id }: { id: number }) {
           )}
           {!asset.missing && trouble && <Notice tone="warn">{trouble}</Notice>}
           {!asset.missing && !trouble && failed && (
-            <Notice tone="warn">No picture could be made of this file. It may be damaged.</Notice>
+            <Notice tone="warn">{asset.solid ? "The viewer could not open this file. It may be damaged, or packed in a way that Quarry does not know." : "No picture could be made of this file. It may be damaged."}</Notice>
           )}
           {!asset.missing && asset.lost.length > 0 && (
             <Notice tone="warn">

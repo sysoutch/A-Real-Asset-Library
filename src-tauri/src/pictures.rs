@@ -1,10 +1,14 @@
 //! `thumb://localhost/<asset>?side=320` answers with a small picture, and
-//! `/file-<id>` with that of one texture.
+//! `/file-<id>` with that of one texture. `/light-<asset>` is a picture as light.
+//!
+//! `model://localhost/<root>/<path>` answers with a file as it is, for the viewer.
 
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use quarry_core::{assets, database, thumbs};
+use quarry_core::formats::{Family, Format};
+use quarry_core::thumbs::{self, Thumb};
+use quarry_core::{assets, database, locate, Error, Result};
 use tauri::http::{header, Request, Response, StatusCode};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 
@@ -19,13 +23,16 @@ const MOST_WORKERS: usize = 4;
 enum Of {
     Asset(i64),
     File(i64),
+    Light(i64),
 }
 
 impl Of {
     fn parse(path: &str) -> Option<Self> {
         let name = path.trim_matches('/');
-        match name.strip_prefix("file-") {
-            Some(id) => id.parse().ok().map(Self::File),
+        match name.split_once('-') {
+            Some(("file", id)) => id.parse().ok().map(Self::File),
+            Some(("light", id)) => id.parse().ok().map(Self::Light),
+            Some(_) => None,
             None => name.parse().ok().map(Self::Asset),
         }
     }
@@ -56,11 +63,17 @@ impl Workers {
                         return;
                     };
                     let make = || {
-                        let source = match wish.of {
-                            Of::Asset(id) => assets::source(&db, id)?,
-                            Of::File(id) => assets::source_of_file(&db, id)?,
-                        };
-                        thumbs::get(&folders.pictures(), &source, wish.side)
+                        let cache = folders.pictures();
+                        match wish.of {
+                            Of::Asset(id) => thumbs::get(&cache, &assets::source(&db, id)?, wish.side),
+                            Of::File(id) => {
+                                thumbs::get(&cache, &assets::source_of_file(&db, id)?, wish.side)
+                            }
+                            Of::Light(id) => {
+                                let bytes = thumbs::light(&cache, &assets::source(&db, id)?)?;
+                                Ok(Thumb { bytes, mime: "image/vnd.radiance" })
+                            }
+                        }
                     };
                     // A strange file may bring a decoder down, not the app.
                     let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(make));
@@ -90,6 +103,9 @@ fn response(status: StatusCode, mime: &str, bytes: Vec<u8>) -> Response<Vec<u8>>
         .status(status)
         .header(header::CONTENT_TYPE, mime)
         .header(header::CACHE_CONTROL, keep)
+        // Without it, the viewer may show a picture and not read it. Only this window
+        // can ask, no page of the internet.
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .body(bytes)
         .expect("all parts of the answer are valid")
 }
@@ -110,4 +126,50 @@ pub fn answer<R: Runtime>(
     let sender = app.workers.0.lock().unwrap_or_else(PoisonError::into_inner);
     // If no worker is left, dropping the wish ends the request.
     sender.send(wish).ok();
+}
+
+/// Pictures that the window can open by itself. The others are turned into PNG or JPEG.
+const KNOWN_PICTURES: [&str; 4] = ["png", "jpg", "webp", "gif"];
+
+/// A file of a library as it is, and only one that a scan has found.
+pub fn answer_file<R: Runtime>(
+    context: UriSchemeContext<'_, R>,
+    request: Request<Vec<u8>>,
+    responder: UriSchemeResponder,
+) {
+    let handle = context.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(app) = handle.try_state::<App>() else {
+            return responder.respond(response(StatusCode::NOT_FOUND, "text/plain", Vec::new()));
+        };
+        responder.respond(match read_file(&app, request.uri().path()) {
+            Ok((mime, bytes)) => {
+                let mut answer = response(StatusCode::OK, mime, bytes);
+                // The address does not change with the file.
+                let fresh = header::HeaderValue::from_static("no-store");
+                answer.headers_mut().insert(header::CACHE_CONTROL, fresh);
+                answer
+            }
+            Err(error) => {
+                response(StatusCode::NOT_FOUND, "text/plain", error.to_string().into_bytes())
+            }
+        });
+    });
+}
+
+fn read_file(app: &App, path: &str) -> Result<(&'static str, Vec<u8>)> {
+    let path = percent_encoding::percent_decode_str(path.trim_start_matches('/')).decode_utf8_lossy();
+    let (root, wanted) = path.split_once('/').ok_or_else(|| Error::Invalid("No file was named.".into()))?;
+    let root = root.parse().map_err(|_| Error::Invalid("No folder was named.".into()))?;
+    let source = locate::find(&app.db(), root, wanted)?;
+    if source.in_cloud {
+        return Err(Error::File(format!("{} is not on this computer.", source.path.display())));
+    }
+    let picture = Format::from_id(&source.format).is_some_and(|format| format.family == Family::Picture);
+    if picture && !KNOWN_PICTURES.contains(&source.format.as_str()) {
+        let thumb = thumbs::get(&app.folders.pictures(), &source, thumbs::SIDES[2])?;
+        return Ok((thumb.mime, thumb.bytes));
+    }
+    let bytes = std::fs::read(&source.path).map_err(|error| Error::file("open", &source.path, error))?;
+    Ok(("application/octet-stream", bytes))
 }

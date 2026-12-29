@@ -170,3 +170,51 @@ fn models_can_be_filtered_by_what_is_inside() {
     let most = assets::ids(&place.db, &Filter::default(), Sort::Triangles, true).unwrap();
     assert_eq!(assets::some(&place.db, &most[..1]).unwrap()[0].name, "robot");
 }
+
+#[test]
+fn a_model_finds_its_textures_and_nothing_outside() {
+    use quarry_core::locate::find;
+    let mut place = Place::new();
+    place.write("fox/models/fox.fbx", b"");
+    place.picture("fox/textures/fur.png", 8, 8);
+    place.picture("bear/textures/fur.png", 8, 8);
+    place.picture("fox/textures/eye.tga", 8, 8);
+    place.scan();
+    let path = |wanted: &str| {
+        let source = find(&place.db, place.root, wanted).ok()?;
+        let path = source.path.strip_prefix(place.disk.path()).unwrap().to_string_lossy().replace('\\', "/");
+        Some(path)
+    };
+    assert_eq!(path("fox/models/../textures/FUR.png").as_deref(), Some("fox/textures/fur.png"));
+    // Where it was on another computer.
+    assert_eq!(path("fox/models/C:/work/fur.png").as_deref(), Some("fox/textures/fur.png"));
+    assert_eq!(path("bear/fur.png").as_deref(), Some("bear/textures/fur.png"));
+    // Saved in another format since.
+    assert_eq!(path("fox/models/eye.psd").as_deref(), Some("fox/textures/eye.tga"));
+    assert_eq!(path("../../secret.png"), None);
+    assert_eq!(path("fox/models/e_e.psd"), None);
+}
+
+#[test]
+fn what_the_viewer_measured_fills_gaps_and_stays() {
+    use quarry_core::measured::{store, Measured};
+    use quarry_core::thumbs::{drawn, keep_drawn, Drawn};
+    let mut place = Place::new();
+    place.write("a.dae", b"<COLLADA/>");
+    place.scan();
+    let id = place.details("a").asset.id;
+    let source = assets::source(&place.db, id).unwrap();
+    let found = Measured { triangles: Some(12), size: Some([1.0, 2.0, 3.0]), in_meters: true, ..Default::default() };
+    store(&place.db, &source, &found).unwrap();
+    place.scan_everything();
+    let model = place.details("a").model.unwrap();
+    assert_eq!((model.triangles, model.size, model.in_meters), (Some(12), Some([1.0, 2.0, 3.0]), true));
+
+    let cache = tempfile::tempdir().unwrap();
+    assert_eq!(drawn(cache.path(), &source), Drawn::NotYet);
+    assert!(keep_drawn(cache.path(), &source, b"text").is_err());
+    keep_drawn(cache.path(), &source, b"").unwrap();
+    assert_eq!(drawn(cache.path(), &source), Drawn::Failed);
+    keep_drawn(cache.path(), &source, b"RIFF\0\0\0\0WEBPVP8 ").unwrap();
+    assert_eq!(drawn(cache.path(), &source), Drawn::There);
+}

@@ -31,6 +31,7 @@ fn main() {
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("thumb", pictures::answer)
+        .register_asynchronous_uri_scheme_protocol("model", pictures::answer_file)
         .invoke_handler(tauri::generate_handler![
             commands::libraries,
             commands::create_library,
@@ -54,6 +55,9 @@ fn main() {
             commands::split_materials,
             commands::forget_map_choices,
             commands::spare_copies,
+            commands::model_dress,
+            commands::model_picture,
+            commands::keep_model_picture,
             commands::start_scan,
             commands::stop_scans,
             commands::scan_status,

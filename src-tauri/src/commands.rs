@@ -7,8 +7,11 @@ use quarry_core::formats::Kind;
 use quarry_core::libraries::Library;
 use quarry_core::scan::Problem;
 use quarry_core::maps::Map;
-use quarry_core::{assets, copies, libraries, materials, thumbs, Error, Result};
+use quarry_core::thumbs::Drawn;
+use quarry_core::unity::Dress;
+use quarry_core::{assets, copies, libraries, materials, measured, models, thumbs, Error, Result};
 use serde::Serialize;
+use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
 
@@ -145,6 +148,51 @@ pub fn forget_map_choices(app: State<App>, ids: Vec<i64>) -> Result<()> {
 #[tauri::command(async)]
 pub fn spare_copies(app: State<App>, ids: Vec<i64>) -> Result<(i64, i64)> {
     copies::spare(&app.db(), &ids)
+}
+
+/// The materials that a Unity pack gives a model. None if it is not in such a pack.
+#[tauri::command(async)]
+pub fn model_dress(app: State<App>, id: i64) -> Result<Vec<Dress>> {
+    let (root_id, root, path, scanned) = assets::place(&app.db(), id)?;
+    // Only models that Unity has seen have this file.
+    if !std::fs::exists(format!("{}.meta", path.display())).unwrap_or(false) {
+        return Ok(Vec::new());
+    }
+    let pack = app.pack(root_id, &root, scanned);
+    let names = models::material_names(&path).unwrap_or_default();
+    Ok(pack.get().map(|index| index.dress(&root, &path, &names)).unwrap_or_default())
+}
+
+/// Whether the viewer still has to make the picture of a model.
+#[tauri::command(async)]
+pub fn model_picture(app: State<App>, id: i64) -> Result<Drawn> {
+    let source = assets::source(&app.db(), id)?;
+    Ok(thumbs::drawn(&app.folders.pictures(), &source))
+}
+
+/// Takes the picture that the viewer made of a model, and what it measured. The
+/// picture is the body, as numbers in JSON it would be four times as large.
+#[tauri::command(async)]
+pub fn keep_model_picture(app: State<App>, request: Request<'_>) -> Result<()> {
+    let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok());
+    let wrong = || Error::Invalid("The picture came without its model.".into());
+    let id = header("asset").and_then(|id| id.parse().ok()).ok_or_else(wrong)?;
+    let modified: i64 = header("modified").and_then(|time| time.parse().ok()).ok_or_else(wrong)?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(wrong());
+    };
+    let db = app.db();
+    let source = assets::source(&db, id)?;
+    // The file changed while its picture was made.
+    if source.modified != modified {
+        return Ok(());
+    }
+    if let Some(found) = header("measured") {
+        let found = serde_json::from_str(found).map_err(|_| wrong())?;
+        measured::store(&db, &source, &found)?;
+    }
+    drop(db);
+    thumbs::keep_drawn(&app.folders.pictures(), &source, bytes)
 }
 
 #[tauri::command(async)]

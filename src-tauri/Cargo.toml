@@ -10,6 +10,7 @@ tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 quarry_core.workspace = true
+percent-encoding = "2"
 serde.workspace = true
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde_json.workspace = true

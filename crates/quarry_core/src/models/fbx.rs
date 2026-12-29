@@ -117,7 +117,8 @@ impl<R: BufRead + Seek> Reader<R> {
 }
 
 /// `None` for the kind of FBX that is text. It is rare, and only listed.
-pub fn read(mut file: impl BufRead + Seek) -> std::io::Result<Option<ModelFacts>> {
+/// Also says what the materials are called.
+pub fn read(mut file: impl BufRead + Seek) -> std::io::Result<Option<(ModelFacts, Vec<String>)>> {
     let mut start = [0; START.len()];
     if file.read_exact(&mut start).is_err() || start != START {
         return Ok(None);
@@ -126,6 +127,7 @@ pub fn read(mut file: impl BufRead + Seek) -> std::io::Result<Option<ModelFacts>
     let version = reader.u32()?;
     reader.large = version >= LARGE;
     let mut facts = ModelFacts::default();
+    let mut names = Vec::new();
     let [mut triangles, mut vertices, mut meshes, mut materials, mut textures] = [0i64; 5];
     let [mut animations, mut bones, mut morphs] = [0i64; 3];
     reader.each(u64::MAX, &mut |reader, node| match node.name.as_str() {
@@ -137,9 +139,15 @@ pub fn read(mut file: impl BufRead + Seek) -> std::io::Result<Option<ModelFacts>
             reader.file.seek(SeekFrom::Start(node.inside))?;
             reader.each(node.end, &mut |reader, node| {
                 // The last text says what sort of thing it is.
-                let sort = reader.texts(node)?.pop().unwrap_or_default();
+                let mut texts = reader.texts(node)?;
+                let sort = texts.pop().unwrap_or_default();
                 match (node.name.as_str(), sort.as_str()) {
-                    ("Material", _) => materials += 1,
+                    ("Material", _) => {
+                        materials += 1;
+                        // The name, a zero, and then what sort of object it is.
+                        let full = texts.first().unwrap_or(&sort);
+                        names.push(full.split('\0').next().unwrap_or_default().to_string());
+                    }
                     ("Texture", _) => textures += 1,
                     ("AnimationStack", _) => animations += 1,
                     ("Model", "LimbNode") => bones += 1,
@@ -177,5 +185,5 @@ pub fn read(mut file: impl BufRead + Seek) -> std::io::Result<Option<ModelFacts>
     facts.animations = Some(animations);
     facts.bones = Some(bones);
     facts.morphs = Some(morphs);
-    Ok(Some(facts))
+    Ok(Some((facts, names)))
 }

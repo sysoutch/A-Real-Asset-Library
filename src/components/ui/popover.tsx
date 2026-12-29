@@ -27,7 +27,7 @@ export function Popover({ trigger, children, label, align = "start", className }
             (event.currentTarget as HTMLElement).focus();
           }}
           className={cn(
-            "z-30 max-h-[var(--radix-popover-content-available-height)] origin-(--radix-popover-content-transform-origin) animate-pop overflow-y-auto rounded-lg bg-raised text-sm text-ink shadow-[0_0_0_1px_var(--line),var(--shade)] outline-none",
+            "z-50 max-h-[var(--radix-popover-content-available-height)] origin-(--radix-popover-content-transform-origin) animate-pop overflow-y-auto rounded-lg bg-raised text-sm text-ink shadow-[0_0_0_1px_var(--line),var(--shade)] outline-none",
             className,
           )}
         >

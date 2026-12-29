@@ -37,7 +37,7 @@ export function formatLength(meters: number): string {
 
 /** The most telling number of an asset, for where there is only room for one. */
 export function formatDetail(asset: { width: number | null; height: number | null; triangles: number | null }): string | null {
-  if (asset.triangles !== null) return `${formatShort(asset.triangles)} tris`;
+  if (asset.triangles) return `${formatShort(asset.triangles)} tris`;
   return formatPixels(asset.width, asset.height);
 }
 

@@ -10,12 +10,16 @@ mod error;
 pub mod formats;
 pub mod identify;
 pub mod libraries;
+pub mod locate;
 pub mod maps;
 pub mod materials;
+pub mod measured;
 pub mod models;
+mod psd;
 pub mod scan;
 pub mod settings;
 pub mod thumbs;
+pub mod unity;
 pub mod watch;
 mod words;
 

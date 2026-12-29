@@ -5,15 +5,21 @@
 
 use std::path::{Path, PathBuf};
 
+use image::codecs::hdr::HdrEncoder;
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgb32FImage};
 
 use crate::assets::Source;
+use crate::formats::Format;
 use crate::models::picture_in_blend;
-use crate::{Error, Result};
+use crate::{psd, Error, Result};
 
 /// Sizes that exist, so that the cache does not fill with nearly equal ones.
-pub const SIDES: [u32; 2] = [320, 1280];
+pub const SIDES: [u32; 3] = [320, 1280, 2048];
+/// Pictures of models come from the viewer. A higher number makes all of them new.
+const DRAWN: u32 = 1;
+/// How wide the surroundings are that light a model.
+const LIGHT_WIDTH: u32 = 2048;
 /// Opening a picture may take so much memory at most.
 const MOST_MEMORY: u64 = 1 << 30;
 const JPEG_QUALITY: u8 = 86;
@@ -25,8 +31,14 @@ pub struct Thumb {
 
 /// The cached picture of a file, made now if there is none yet.
 pub fn get(cache: &Path, source: &Source, side: u32) -> Result<Thumb> {
-    let side = SIDES.into_iter().find(|&known| side <= known).unwrap_or(SIDES[1]);
-    let folder = cache.join(format!("{:02x}", source.file_id & 0xff));
+    let side = SIDES.into_iter().find(|&known| side <= known).unwrap_or(SIDES[2]);
+    let folder = folder_of(cache, source);
+    if Format::from_id(&source.format).is_some_and(Format::is_solid) {
+        return match std::fs::read(folder.join(drawn_name(source))) {
+            Ok(bytes) if !bytes.is_empty() => Ok(Thumb { bytes, mime: "image/webp" }),
+            _ => Err(Error::NotFound("There is no picture of this model yet.".into())),
+        };
+    }
     let base = format!("{}-{}-{side}", source.file_id, source.modified);
     const ENDINGS: [(&str, &str); 2] = [("jpg", "image/jpeg"), ("png", "image/png")];
     for (ending, mime) in ENDINGS {
@@ -53,6 +65,69 @@ pub fn get(cache: &Path, source: &Source, side: u32) -> Result<Thumb> {
     Ok(Thumb { bytes, mime })
 }
 
+fn drawn_name(source: &Source) -> String {
+    format!("{}-{}-drawn{DRAWN}.webp", source.file_id, source.modified)
+}
+
+fn folder_of(cache: &Path, source: &Source) -> PathBuf {
+    cache.join(format!("{:02x}", source.file_id & 0xff))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Drawn {
+    NotYet,
+    There,
+    /// The viewer tried and could not. Until the file changes, so it stays.
+    Failed,
+}
+
+/// Whether the viewer has made a picture of a model.
+pub fn drawn(cache: &Path, source: &Source) -> Drawn {
+    match std::fs::metadata(folder_of(cache, source).join(drawn_name(source))) {
+        Ok(data) if data.len() == 0 => Drawn::Failed,
+        Ok(_) => Drawn::There,
+        Err(_) => Drawn::NotYet,
+    }
+}
+
+/// Keeps a picture that the viewer made. No bytes are "it did not work".
+pub fn keep_drawn(cache: &Path, source: &Source, bytes: &[u8]) -> Result<()> {
+    let webp = bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP");
+    if !bytes.is_empty() && !webp {
+        return Err(Error::Invalid("This is not a picture.".into()));
+    }
+    let folder = folder_of(cache, source);
+    write_whole(&folder, &drawn_name(source), bytes).map_err(|error| Error::file("write to", &folder, error))
+}
+
+/// A picture as light around a model: as Radiance HDR, small enough to be quick.
+pub fn light(cache: &Path, source: &Source) -> Result<Vec<u8>> {
+    let folder = folder_of(cache, source);
+    let name = format!("{}-{}-light.hdr", source.file_id, source.modified);
+    if let Ok(bytes) = std::fs::read(folder.join(&name)) {
+        return Ok(bytes);
+    }
+    let picture = open(&source.path)?;
+    let bright = matches!(picture, DynamicImage::ImageRgb32F(_) | DynamicImage::ImageRgba32F(_));
+    let mut picture = picture.into_rgb32f();
+    if !bright {
+        // Pictures for screens are not stored in proportion to light.
+        picture.pixels_mut().for_each(|pixel| pixel.0 = pixel.0.map(|value| value.powf(2.2)));
+    }
+    if picture.width() > LIGHT_WIDTH {
+        picture = average(&picture, LIGHT_WIDTH);
+    }
+    let mut bytes = Vec::new();
+    let (width, height) = picture.dimensions();
+    let pixels: Vec<_> = picture.pixels().copied().collect();
+    HdrEncoder::new(&mut bytes)
+        .encode(&pixels, width as usize, height as usize)
+        .map_err(|error| Error::file("make light of", &source.path, error))?;
+    write_whole(&folder, &name, &bytes).ok();
+    Ok(bytes)
+}
+
 /// Another thread never sees half a file.
 fn write_whole(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
@@ -65,6 +140,10 @@ fn write_whole(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 fn open(path: &Path) -> Result<DynamicImage> {
+    if Format::of(&path.to_string_lossy()).is_some_and(|format| format.id == "psd") {
+        let file = std::fs::File::open(path).map_err(|error| Error::file("open", path, error))?;
+        return psd::read(std::io::BufReader::new(file)).map_err(|error| Error::file("open", path, error));
+    }
     let problem = |error: image::ImageError| Error::file("open", path, error);
     let mut reader = ImageReader::open(path)
         .and_then(ImageReader::with_guessed_format)

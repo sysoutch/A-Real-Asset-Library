@@ -63,7 +63,7 @@ export function AssetMenu() {
         <>
           {one.picture && (
             <MenuItem icon={<ArrowsOut size={15} />} keys="Space" disabled={one.missing} onSelect={() => useDialogs.getState().open({ name: "look", id: one.id })}>
-              View large
+              {one.solid ? "View in 3D" : "View large"}
             </MenuItem>
           )}
           <MenuItem icon={<ArrowSquareOut size={15} />} disabled={one.missing} onSelect={() => void attempt(() => api.openFile(one.id))}>

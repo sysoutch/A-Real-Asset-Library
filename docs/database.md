@@ -4,7 +4,7 @@ SQLite with WAL, foreign keys on. `PRAGMA user_version` is the schema version. E
 `crates/quarry_core/migrations`. A table arrives with the phase that uses it, so there are no empty tables that pretend
 to be features. The whole plan is here so that later parts fit.
 
-## Now (version 2)
+## Now (version 3)
 
 | Table | What it holds |
 | --- | --- |
@@ -18,6 +18,7 @@ to be features. The whole plan is here so that later parts fit.
 | `scans`, `scan_problems` | Scan history, and files that made trouble |
 | `settings` | Key and value |
 | `models` | What is inside of a model file: triangles, vertices, materials, animations, bones, size, extensions. Empty is "the file does not say" |
+| `measured` | What the viewer found out about a model, for the time of change it had. Fills what `models` leaves empty, also after the next scan |
 | `texture_maps` | The textures of a material and what each is for. A packed one has one entry, its channels are in `maps.rs` |
 | `map_choices` | What the user said about a texture: which material it belongs to, and as what |
 
@@ -32,7 +33,6 @@ never overwrites the user's choice.
 
 | Phase | Tables |
 | --- | --- |
-| 3 | `thumbnails` (asset, camera, light, version). Pictures made from files need no table, their cache name says it all |
 | 4 | `tags`, `asset_tags`, `collections` (with parent and project), `collection_assets`, `favorites`, `notes` |
 | 5 | `engine_installations`, `engine_projects`, `project_assets` (asset, project, target path, source hash, written hash, options), `import_jobs`, `import_history`, `compatibility` (asset, integration, version, findings) |
 | 7 | `embeddings` (asset, model, kind, vector) |

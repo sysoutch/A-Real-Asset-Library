@@ -107,21 +107,15 @@ pub fn read_stl(mut file: impl BufRead, length: u64) -> std::io::Result<ModelFac
     })
 }
 
-/// Only the head. It says how many points and faces there are, not how many corners.
+/// Only the head. It says how many faces there are, but not how many corners they have:
+/// the triangles are counted when the viewer opens the file.
 pub fn read_ply(file: impl BufRead) -> std::io::Result<ModelFacts> {
     let mut facts = ModelFacts { meshes: Some(1), ..ModelFacts::default() };
     let mut ended = false;
     lines(file, |line| {
         let mut words = line.split_whitespace();
-        let count = match (words.next(), words.next()) {
-            (Some("element"), Some(what)) => words.next().and_then(|count| count.parse().ok()).map(|count| (what, count)),
-            _ => None,
-        };
-        match count {
-            Some(("vertex", count)) => facts.vertices = Some(count),
-            // Nearly all faces in PLY files are triangles, because they come from scanners.
-            Some(("face", count)) => facts.triangles = Some(count),
-            _ => {}
+        if (words.next(), words.next()) == (Some("element"), Some("vertex")) {
+            facts.vertices = words.next().and_then(|count| count.parse().ok());
         }
         ended = line == "end_header";
         !ended

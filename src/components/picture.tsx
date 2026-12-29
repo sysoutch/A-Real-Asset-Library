@@ -4,6 +4,7 @@ import { pictureOf, pictureOfFile, type Asset, type TextureMap } from "@/lib/api
 import { colorOf, KIND_INFO } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 import { useLibraries } from "@/stores/libraries";
+import { wantPicture } from "@/viewer/previews";
 
 /** Files that no picture can be made of, so that nobody asks twice. */
 const failed = new Set<string>();
@@ -28,7 +29,11 @@ interface Props {
 
 /** The picture of an asset, or the sign of its category. */
 export function Picture({ asset, side, icon = 40, className, texture, onFail }: Props) {
-  const source = texture ? pictureOfFile(texture, side) : pictureOf(asset, side);
+  // The picture of a model may not be made yet. Then it is asked for a second time.
+  const [made, setMade] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const plain = texture ? pictureOfFile(texture, side) : pictureOf(asset, side);
+  const source = made ? `${plain}&made` : plain;
   const { width, height } = texture ?? asset;
   const possible = asset.picture && !failed.has(source);
   const [settled, setSettled] = useState(false);
@@ -40,6 +45,17 @@ export function Picture({ asset, side, icon = 40, className, texture, onFail }: 
     const timer = setTimeout(() => setSettled(true), SETTLED);
     return () => clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    if (!asked) return;
+    return wantPicture(asset, (worked) => {
+      if (worked) return setMade(true);
+      failed.add(plain);
+      setBroken(plain);
+      onFail?.();
+    });
+    // The rest of the asset does not change what it looks like.
+  }, [asked, asset.id, asset.modified]);
 
   const version = useLibraries((now) => now.version);
   useEffect(() => setBroken(""), [version]);
@@ -67,8 +83,10 @@ export function Picture({ asset, side, icon = 40, className, texture, onFail }: 
       ? { aspectRatio: `${width} / ${height}`, width: `min(100cqw, 100cqh * ${width / height})` }
       : { width: "100%", height: "100%" };
   const tiny = Math.max(width ?? TINY + 1, height ?? 0) <= TINY;
+  const { icon: Sign } = KIND_INFO[asset.kind];
   return (
-    <div className={cn("flex size-full items-center justify-center [container-type:size]", className)}>
+    <div className={cn("relative flex size-full items-center justify-center [container-type:size]", className)}>
+      {asked && loaded !== source && <Sign size={icon} weight="duotone" className="absolute text-ink-3 opacity-40" />}
       {settled && (
         <img
           src={source}
@@ -76,6 +94,7 @@ export function Picture({ asset, side, icon = 40, className, texture, onFail }: 
           draggable={false}
           onLoad={() => setLoaded(source)}
           onError={() => {
+            if (asset.solid && !made && !asset.missing) return setAsked(true);
             failed.add(source);
             setBroken(source);
             onFail?.();
@@ -84,7 +103,9 @@ export function Picture({ asset, side, icon = 40, className, texture, onFail }: 
           className={cn(
             "min-h-px min-w-px object-contain transition-opacity duration-150",
             tiny && "[image-rendering:pixelated]",
-            loaded === source ? "checkered opacity-100" : "opacity-0",
+            loaded === source ? "opacity-100" : "opacity-0",
+            // A model stands free. Holes in a texture should be seen.
+            !asset.solid && loaded === source && "checkered",
           )}
         />
       )}

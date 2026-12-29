@@ -1,8 +1,10 @@
 //! What the running app holds on to.
 
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
+use quarry_core::unity::Index;
 use quarry_core::watch::Watcher;
 use quarry_core::{database, libraries, settings, Result};
 use rusqlite::Connection;
@@ -12,6 +14,9 @@ use crate::folders::Folders;
 use crate::pictures::Workers;
 use crate::scanner::Scanner;
 
+/// With the time of the scan that it is good for.
+type Pack = (Option<i64>, Arc<OnceLock<Index>>);
+
 const WATCH: &str = "watch";
 
 pub struct App {
@@ -20,6 +25,8 @@ pub struct App {
     pub workers: Workers,
     db: Mutex<Connection>,
     watcher: Mutex<Watcher>,
+    /// What Unity packs say about their models, per root. Built when first needed.
+    packs: Mutex<HashMap<i64, Pack>>,
 }
 
 impl App {
@@ -34,6 +41,7 @@ impl App {
             db: Mutex::new(db),
             watcher: Mutex::new(Watcher::new(move |root| on_change.add(root, false))),
             scanner,
+            packs: Mutex::default(),
         };
         app.renew_watches()?;
         Ok(app)
@@ -43,6 +51,21 @@ impl App {
     /// not hold this one up.
     pub fn db(&self) -> MutexGuard<'_, Connection> {
         self.db.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The links between the files of a Unity pack.
+    pub fn pack(&self, root: i64, path: &Path, scanned: Option<i64>) -> Arc<OnceLock<Index>> {
+        let own = {
+            let mut packs = self.packs.lock().unwrap_or_else(PoisonError::into_inner);
+            let entry = packs.entry(root).or_default();
+            if entry.0 != scanned {
+                *entry = (scanned, Arc::default());
+            }
+            entry.1.clone()
+        };
+        // Whoever comes second waits for the first, without holding other roots up.
+        own.get_or_init(|| Index::of(path));
+        own
     }
 
     fn roots(&self) -> Result<Vec<(i64, PathBuf)>> {

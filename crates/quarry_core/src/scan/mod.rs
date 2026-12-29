@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use crate::identify::{look, Content, Facts, READER};
 use crate::models::ModelFacts;
-use crate::{copies, libraries, now, Error, Result};
+use crate::{copies, libraries, measured, now, Error, Result};
 use walk::{walk, Found, Walk};
 
 /// So many files are read, then stored together. Small enough to stop quickly,
@@ -339,7 +339,8 @@ fn store(db: &Connection, root_id: i64, file: &Found, id: Option<i64>, facts: &F
     if let Some(model) = &facts.model {
         store_model(db, id, model)?;
     }
-    Ok(())
+    // The viewer may have measured this file before.
+    measured::fill(db, id)
 }
 
 fn store_model(db: &Connection, file_id: i64, model: &ModelFacts) -> Result<()> {

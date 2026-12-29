@@ -7,7 +7,7 @@ that Quarry knows lives in its own database, which can be deleted and built agai
 ┌ React (src/) ─────────────────────────────────────────────┐
 │ views and components → stores → api.ts (typed commands)   │
 └───────────────┬──────────────── ▲ ────────────────────────┘
-     commands   │                 │ events, thumb:// pictures
+     commands   │                 │ events, thumb:// and model://
 ┌ src-tauri ────▼─────────────────┴─────────────────────────┐
 │ commands, events, jobs, picture protocol, window          │
 └───────────────┬───────────────────────────────────────────┘
@@ -42,13 +42,18 @@ crates/quarry_core/        the core
   src/libraries.rs         libraries and their folders
   src/assets.rs            lists, search, counts, details
   src/thumbs.rs            pictures from pictures, with a cache
+  src/psd.rs               the flat picture in Photoshop files
+  src/locate.rs            which file a model means
+  src/measured.rs          what the viewer finds out about models
+  src/unity.rs             materials of Unity packs, only read
   src/watch.rs             changes on disk
   tests/                   whole scans of real folders
 crates/quarry_integrations/   phase 5
 src-tauri/                 the app
 src/                       the interface
   components/ui/           shadcn/ui parts, in Quarry's own look
-  features/                sidebar, browser, inspector, libraries, settings
+  features/                sidebar, browser, inspector, libraries, settings, viewer
+  viewer/                  three.js: opening, light, camera, materials, stills
   stores/  lib/
 docs/
 ```
@@ -95,6 +100,20 @@ all of its maps are.
 - Pictures come through a protocol of their own (`thumb://`), made on demand, cached on disk, with a limit on how many are
   made at once.
 
+## Viewer
+
+- Models are opened by three.js from `model://<folder>/<path>`. That protocol only serves files that a scan has found, from
+  inside of the folder. A texture that is not where the model says is looked for by name (`locate.rs`), nearest first.
+- FBX files from Unity packs often name no textures. `unity.rs` follows the `.meta` file next to the model to its `.mat`
+  and on to the textures, and the viewer uses that material.
+- `open.ts` makes all formats alike: one kind of material, no lights, only the highest level of detail, no collision shapes.
+- `material.ts` puts occlusion, roughness and metal from whichever channels they are in into the one texture that
+  three.js wants. Its table is the twin of `Map::parts` in `maps.rs`.
+- **Stills** for the tiles are drawn in up to two workers, what was asked for last comes first. The picture goes into the
+  cache, and what was measured (size, triangles) fills gaps in the index. A file that cannot be opened is remembered, so
+  that it is not tried again until it changes.
+- `stage.ts` draws only when something changes. Everything is shown in meters if the file says its unit.
+
 ## Errors
 
 The core has one error type with a **kind** and a sentence for people. Commands pass both on. Problems with single files never
@@ -112,13 +131,13 @@ A `Embedder` trait (text or picture → vector) with a local model behind it, of
 | Shell | Tauri 2 | Uses WebView2 on Windows. Version 3 is in alpha and not used |
 | Database | SQLite, bundled, WAL | One writer at a time, so writes are short |
 | Search | FTS5 with prefixes | Finds beginnings of words in names, folders and formats, and any part of a name. `BrickWall_02` is split into its words first |
-| Pictures | `image` crate | No PSD, SVG, KTX2, HEIC. No DDS with BC7. They are listed without a picture |
+| Pictures | `image` crate | Of PSD the flat picture with 8 or 16 bits. No SVG, KTX2, HEIC. No DDS with BC7. They are listed without a picture |
 | Watching | `notify` | Network drives often do not report changes. Rescan works everywhere |
-| USD, BLEND, FBX | FBX is counted, of BLEND the version and the picture inside are read, USD is only listed | No open Rust reader is complete. Phase 3 uses three.js for FBX, OBJ, STL and USDZ; BLEND needs an installed Blender |
+| USD, BLEND, FBX | FBX is counted, of BLEND the version and the picture inside are read, USD is measured by the viewer | No open Rust reader is complete. BLEND files cannot be turned around in the viewer, that needs an installed Blender |
 | glTF compressed with Draco or KTX2 | Viewer can, some engines cannot | Decided by each integration |
 
 ## Safety
 
-- Quarry never writes to, moves or deletes the user's files in phase 1. Removing a library removes the index only.
+- Quarry never writes to, moves or deletes the user's files. Removing a library removes the index only.
 - Later steps that write (import, conversion) write new files and ask before replacing one.
 - Nothing is sent anywhere. There is no account and no telemetry.
