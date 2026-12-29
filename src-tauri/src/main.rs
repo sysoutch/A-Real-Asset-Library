@@ -28,7 +28,16 @@ fn main() {
         .setup(|app| {
             let state = App::start(app.handle())?;
             app.manage(state);
-            app.state::<App>().scan_all_at_start();
+            // Beside the window, which cannot open before this function is done. A disk
+            // that sleeps or a network that is gone can hold this up for long.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let app = handle.state::<App>();
+                if let Err(error) = app.renew_watches() {
+                    eprintln!("The folders are not watched: {error}");
+                }
+                app.scan_all_at_start();
+            });
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("thumb", pictures::answer)
@@ -48,6 +57,7 @@ fn main() {
             commands::asset_ids,
             commands::assets,
             commands::asset_counts,
+            commands::asset_total,
             commands::asset_details,
             commands::asset_paths,
             commands::choose_kind,

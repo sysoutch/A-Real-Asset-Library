@@ -109,7 +109,12 @@ pub fn assets(app: State<App>, ids: Vec<i64>) -> Result<Vec<Asset>> {
 
 #[tauri::command(async)]
 pub fn asset_counts(app: State<App>, filter: Filter) -> Result<Counts> {
-    assets::counts(&app.db(), &filter)
+    assets::counts(&app.counting(), &filter)
+}
+
+#[tauri::command(async)]
+pub fn asset_total(app: State<App>, filter: Filter) -> Result<i64> {
+    assets::total(&app.counting(), &filter)
 }
 
 #[tauri::command(async)]
@@ -151,7 +156,7 @@ pub fn forget_map_choices(app: State<App>, ids: Vec<i64>) -> Result<()> {
 
 #[tauri::command(async)]
 pub fn spare_copies(app: State<App>, ids: Vec<i64>) -> Result<(i64, i64)> {
-    copies::spare(&app.db(), &ids)
+    copies::spare(&app.counting(), &ids)
 }
 
 /// The materials that a Unity pack gives a model. None if it is not in such a pack.

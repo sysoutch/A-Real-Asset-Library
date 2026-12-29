@@ -125,6 +125,10 @@ fn copies_are_found_in_all_libraries() {
     place.scan();
     let copies = |place: &Place| place.find(Filter { copies: true, ..Default::default() });
     assert_eq!(copies(&place), ["a", "again"]);
+    let total = |filter: Filter| assets::total(&place.db, &filter).unwrap();
+    assert_eq!(total(Filter::default()), 5);
+    assert_eq!(total(Filter { copies: true, ..Default::default() }), 2);
+    assert_eq!(total(Filter { text: "again".into(), ..Default::default() }), 1);
     let a = place.details("a");
     assert_eq!(a.copies.len(), 1);
     assert!(a.copies[0].full_path.ends_with("again.obj"));

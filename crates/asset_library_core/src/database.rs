@@ -21,6 +21,10 @@ const MIGRATIONS: &[&str] = &[
 /// How long to wait while another connection writes.
 const PATIENCE: Duration = Duration::from_secs(15);
 
+/// Up to so much of the database stays in memory, in KiB. With the 2 MB that are usual,
+/// questions about a large library read the same pages from the disk again and again.
+const CACHE: i64 = 64 * 1024;
+
 pub fn open(path: &Path) -> Result<Connection> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)
@@ -39,6 +43,8 @@ fn prepare(mut connection: Connection) -> Result<Connection> {
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     connection.pragma_update(None, "foreign_keys", true)?;
     connection.pragma_update(None, "temp_store", "MEMORY")?;
+    // Less than zero means KiB and not pages.
+    connection.pragma_update(None, "cache_size", -CACHE)?;
     // Whoever starts with reading cannot write any more once another connection did,
     // and fails at once, without waiting. So all of them ask for writing at the start.
     connection.set_transaction_behavior(TransactionBehavior::Immediate);

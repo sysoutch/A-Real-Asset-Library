@@ -359,6 +359,13 @@ pub fn counts(db: &Connection, filter: &Filter) -> Result<Counts> {
     })
 }
 
+/// Only how many assets fit. Much less work than all of `counts`.
+pub fn total(db: &Connection, filter: &Filter) -> Result<i64> {
+    let all = filter.to_sql(Without::Nothing);
+    let mut find = db.prepare_cached(&format!("SELECT COUNT(*) FROM assets a{}", all.sql))?;
+    Ok(find.query_row(params_from_iter(all.values), |row| row.get(0))?)
+}
+
 /// The folders of a root that have assets directly in them, with how many.
 pub fn folders(db: &Connection, root_id: i64) -> Result<Vec<(String, i64)>> {
     let mut find = db.prepare_cached(

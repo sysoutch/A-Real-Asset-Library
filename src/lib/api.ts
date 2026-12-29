@@ -350,6 +350,7 @@ export const api = {
     invoke<number[]>("asset_ids", { filter, sort, descending }),
   assets: (ids: number[]) => invoke<Asset[]>("assets", { ids }),
   assetCounts: (filter: Filter) => invoke<Counts>("asset_counts", { filter }),
+  assetTotal: (filter: Filter) => invoke<number>("asset_total", { filter }),
   assetDetails: (id: number) => invoke<Details>("asset_details", { id }),
   assetPaths: (ids: number[]) => invoke<string[]>("asset_paths", { ids }),
   chooseKind: (ids: number[], kind: Kind | null) => invoke<void>("choose_kind", { ids, kind }),

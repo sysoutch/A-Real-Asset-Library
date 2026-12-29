@@ -151,30 +151,31 @@ export const useBrowse = create<Browse>()((set, get) => {
       const filter = filterOf(now);
       const about = withoutView(now);
       try {
-        const [ids, view, all, broken, copies, recent, favorites] = await Promise.all([
-          api.assetIds(filter, now.sort, now.descending),
-          api.assetCounts(filter),
-          api.assetCounts(about),
-          api.assetCounts({ ...about, broken: true }),
-          api.assetCounts({ ...about, copies: true }),
-          api.assetCounts({ ...about, addedAfter: recentStart() }),
-          api.assetCounts({ ...about, favorites: true }),
-        ]);
+        const ids = await api.assetIds(filter, now.sort, now.descending);
         if (own !== question) return;
         const there = new Set(ids);
-        set((now) => {
-          const selected = new Set([...now.selected].filter((id) => there.has(id)));
-          return {
-            ids,
-            formatCounts: view.formats,
-            tagCounts: view.tags,
-            counts: { kinds: all.kinds, all: sum(all), favorites: sum(favorites), recent: sum(recent), copies: sum(copies), broken: sum(broken) },
-            error: null,
-            selected,
-            focused: now.focused !== null && there.has(now.focused) ? now.focused : null,
-            anchor: now.anchor !== null && there.has(now.anchor) ? now.anchor : null,
-          };
-        });
+        const still = (id: number | null) => (id !== null && there.has(id) ? id : null);
+        set((now) => ({
+          ids,
+          error: null,
+          selected: new Set([...now.selected].filter((id) => there.has(id))),
+          focused: still(now.focused),
+          anchor: still(now.anchor),
+        }));
+        // Counting takes longer in a large library, and the list does not need it. One
+        // after the other, so that nobody counts for a view that was left already.
+        const view = await api.assetCounts(filter);
+        if (own !== question) return;
+        set({ formatCounts: view.formats, tagCounts: view.tags });
+        const all = await api.assetCounts(about);
+        if (own !== question) return;
+        const [broken, copies, recent, favorites] = await Promise.all([
+          api.assetTotal({ ...about, broken: true }),
+          api.assetTotal({ ...about, copies: true }),
+          api.assetTotal({ ...about, addedAfter: recentStart() }),
+          api.assetTotal({ ...about, favorites: true }),
+        ]);
+        if (own === question) set({ counts: { kinds: all.kinds, all: sum(all), favorites, recent, copies, broken } });
       } catch (error) {
         if (own === question) set({ ids: [], error: messageOf(error) });
       }

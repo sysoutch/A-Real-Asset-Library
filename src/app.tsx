@@ -18,6 +18,9 @@ import { useDialogs } from "@/stores/dialogs";
 import { NARROW, useLayout } from "@/stores/layout";
 import { useLibraries } from "@/stores/libraries";
 
+/** The window opens with everything in it, or after this time without. */
+const PATIENCE = 1000;
+
 function useBackend() {
   useEffect(() => {
     const { load, setScan } = useLibraries.getState();
@@ -27,10 +30,10 @@ function useBackend() {
       events.librariesChanged((assets) => void (assets ? renewAll() : load()).catch(() => {})),
     ];
     // Listening first, so that nothing is missed in between.
-    void Promise.all(stops)
+    const filled = Promise.all(stops)
       .then(() => Promise.all([load(), useCollections.getState().load(), useConnections.getState().load(), useConnections.getState().loadPrograms(), useBrowse.getState().refresh(), api.scanStatus().then(setScan)]))
-      .catch(() => {})
-      .finally(() => void api.windowReady());
+      .catch(() => {});
+    void Promise.race([filled, new Promise((done) => setTimeout(done, PATIENCE))]).then(() => api.windowReady());
     return () => stops.forEach((stop) => void stop.then((end) => end()));
   }, []);
 }

@@ -140,8 +140,8 @@ function Spare() {
     <div className="px-4 pb-4">
       <p className="data text-xl font-semibold">{formatSize(spare[1])}</p>
       <p className="text-ink-2">
-        in {countOf(spare[0], "file")} that {spare[0] === 1 ? "is a copy" : "are copies"} of others. The app does not delete files. Use “Show in
-        {FILES}” to look at them, and check first that no project needs them.
+        in {countOf(spare[0], "file")} that {spare[0] === 1 ? "is a copy" : "are copies"} of others. The app does not delete files. Use{" "}
+        {`“Show in ${FILES}”`} to look at them, and check first that no project needs them.
       </p>
     </div>
   );

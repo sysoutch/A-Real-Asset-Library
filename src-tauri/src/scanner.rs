@@ -1,6 +1,6 @@
 //! One thread that scans one folder after the other.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -13,6 +13,11 @@ use tauri::{AppHandle, Emitter};
 
 /// How often the window hears of progress.
 const TELL_EVERY: Duration = Duration::from_millis(100);
+
+/// A folder in which something always changes is not scanned without end. After a scan
+/// that nobody asked for, it rests so many times as long as the scan took.
+const REST: u32 = 10;
+const LONGEST_REST: Duration = Duration::from_secs(5 * 60);
 
 /// What the window shows of the scans.
 #[derive(Debug, Clone, Serialize)]
@@ -51,6 +56,15 @@ struct Job {
 struct Queue {
     waiting: VecDeque<Job>,
     current: Option<Current>,
+    /// Until when each folder rests.
+    rests: HashMap<i64, Instant>,
+}
+
+impl Queue {
+    /// When a job may start. `None` if it may now.
+    fn rest_of(&self, job: &Job) -> Option<Instant> {
+        self.rests.get(&job.root_id).copied().filter(|until| !job.asked && *until > Instant::now())
+    }
 }
 
 pub struct Scanner {
@@ -84,7 +98,7 @@ impl Scanner {
         let queue = self.queue();
         Status {
             current: queue.current.clone(),
-            waiting: queue.waiting.iter().map(|job| job.root_id).collect(),
+            waiting: queue.waiting.iter().filter(|job| queue.rest_of(job).is_none()).map(|job| job.root_id).collect(),
         }
     }
 
@@ -158,7 +172,8 @@ impl Scanner {
             let start = Progress { stage: Stage::Looking, done: 0, total: 0 };
             self.show(job.root_id, &path, start);
             self.tell();
-            let mut told = Instant::now();
+            let started = Instant::now();
+            let mut told = started;
             let result = scan(&mut db, job.root_id, job.everything, &self.stop, &mut |progress| {
                 self.show(job.root_id, &path, progress);
                 if told.elapsed() >= TELL_EVERY {
@@ -166,6 +181,8 @@ impl Scanner {
                     self.tell();
                 }
             });
+            let rest = (started.elapsed() * REST).min(LONGEST_REST);
+            self.queue().rests.insert(job.root_id, Instant::now() + rest);
             self.finish();
             let (summary, error) = match result {
                 Ok(summary) => (Some(summary), None),
@@ -186,7 +203,8 @@ impl Scanner {
     fn next(&self) -> Job {
         let mut queue = self.queue();
         loop {
-            if let Some(job) = queue.waiting.pop_front() {
+            let ready = queue.waiting.iter().position(|job| queue.rest_of(job).is_none());
+            if let Some(job) = ready.and_then(|place| queue.waiting.remove(place)) {
                 self.stop.store(false, Ordering::Relaxed);
                 queue.current = Some(Current {
                     root_id: job.root_id,
@@ -195,7 +213,14 @@ impl Scanner {
                 });
                 return job;
             }
-            queue = self.more.wait(queue).unwrap_or_else(PoisonError::into_inner);
+            let next = queue.waiting.iter().filter_map(|job| queue.rest_of(job)).min();
+            queue = match next {
+                Some(until) => {
+                    let rest = until.saturating_duration_since(Instant::now());
+                    self.more.wait_timeout(queue, rest).unwrap_or_else(PoisonError::into_inner).0
+                }
+                None => self.more.wait(queue).unwrap_or_else(PoisonError::into_inner),
+            };
         }
     }
 

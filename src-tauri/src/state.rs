@@ -27,6 +27,7 @@ pub struct App {
     pub stop_export: AtomicBool,
     pub stop_import: AtomicBool,
     db: Mutex<Connection>,
+    counting: Mutex<Connection>,
     watcher: Mutex<Watcher>,
     /// What Unity packs say about their models, per root. Built when first needed.
     packs: Mutex<HashMap<i64, Pack>>,
@@ -36,29 +37,35 @@ impl App {
     pub fn start(handle: &AppHandle) -> std::result::Result<Self, Box<dyn std::error::Error>> {
         let folders = Folders::new(handle)?;
         let db = database::open(&folders.database())?;
+        let counting = database::open(&folders.database())?;
         // Left from the last time. Whatever a program still has open stays until the next.
         std::fs::remove_dir_all(folders.unpacked()).ok();
         std::fs::remove_dir_all(folders.opened()).ok();
         let scanner = Scanner::start(handle.clone(), folders.database());
         let on_change = scanner.clone();
-        let app = Self {
+        Ok(Self {
             workers: Workers::start(folders.clone()),
             folders,
             stop_export: AtomicBool::new(false),
             stop_import: AtomicBool::new(false),
             db: Mutex::new(db),
+            counting: Mutex::new(counting),
             watcher: Mutex::new(Watcher::new(move |root| on_change.add(root, false))),
             scanner,
             packs: Mutex::default(),
-        };
-        app.renew_watches()?;
-        Ok(app)
+        })
     }
 
     /// The connection of the commands. The scanner has its own, so a scan does
     /// not hold this one up.
     pub fn db(&self) -> MutexGuard<'_, Connection> {
         self.db.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A connection only for counting, which takes longer than all else in a large
+    /// library. The lists do not have to wait for it.
+    pub fn counting(&self) -> MutexGuard<'_, Connection> {
+        self.counting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The links between the files of a Unity pack.
@@ -112,11 +119,12 @@ impl App {
 
     /// Call this after folders were added, moved or removed.
     pub fn renew_watches(&self) -> Result<()> {
+        // Before asking for the folders, so that whoever comes last also knows best.
+        let mut watcher = self.watcher.lock().unwrap_or_else(PoisonError::into_inner);
         let roots = match self.is_watching()? {
             true => self.roots()?,
             false => Vec::new(),
         };
-        let mut watcher = self.watcher.lock().unwrap_or_else(PoisonError::into_inner);
         // A folder that cannot be watched is still scanned at each start.
         for error in watcher.set(&roots) {
             eprintln!("{error}");
