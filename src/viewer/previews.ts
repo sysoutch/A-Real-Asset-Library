@@ -49,14 +49,14 @@ async function inWorker(wish: Wish): Promise<Answer> {
 async function inWindow(wish: Wish): Promise<Answer> {
   const [{ takeStill }, { decodeAside }] = await Promise.all([import("./still"), import("./images")]);
   decodeAside();
-  return takeStill(wish.url, wish.format, wish.dresses).catch((error: unknown) => ({ error: String(error) }));
+  return takeStill(wish.url, wish.format, wish.dresses, wish.turned).catch((error: unknown) => ({ error: String(error) }));
 }
 
 async function make(asset: Asset): Promise<boolean> {
   const state = await api.modelPicture(asset.id);
   if (state !== "notYet") return state === "there";
   if (asset.size > MOST_BYTES) return false;
-  const wish = { url: modelUrl(asset), format: asset.format, dresses: await dressesOf(asset) };
+  const wish = { url: modelUrl(asset), format: asset.format, dresses: await dressesOf(asset), turned: asset.turned };
   const answer = await (asset.format === "dae" ? inWindow(wish) : inWorker(wish));
   if ("error" in answer) {
     console.info(`No picture of ${asset.path}: ${answer.error}`);
@@ -86,6 +86,8 @@ function next() {
 /** Asks for the picture of a model. Call what comes back if nobody needs it any more. */
 export function wantPicture(asset: Asset, tell: (worked: boolean) => void): () => void {
   const ask = waiting.get(asset.id) ?? { asset, tell: new Set() };
+  // It may have been turned since it was asked for.
+  ask.asset = asset;
   ask.tell.add(tell);
   waiting.delete(asset.id);
   waiting.set(asset.id, ask);

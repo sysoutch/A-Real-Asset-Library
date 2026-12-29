@@ -180,8 +180,9 @@ pub fn keep_model_picture(app: State<App>, request: Request<'_>) -> Result<()> {
     };
     let db = app.db();
     let source = assets::source(&db, id)?;
-    // The file changed while its picture was made.
-    if source.modified != modified {
+    // The file changed or was turned while its picture was made.
+    let turned = header("turned") == Some("true");
+    if source.modified != modified || source.turned != turned {
         return Ok(());
     }
     if let Some(found) = header("measured") {
@@ -200,6 +201,11 @@ pub fn marks(app: State<App>, ids: Vec<i64>) -> Result<Marks> {
 #[tauri::command(async)]
 pub fn set_favorite(app: State<App>, ids: Vec<i64>, on: bool) -> Result<()> {
     marks::set_favorite(&app.db(), &ids, on)
+}
+
+#[tauri::command(async)]
+pub fn set_turned(app: State<App>, id: i64, on: bool) -> Result<()> {
+    marks::set_turned(&app.db(), id, on)
 }
 
 #[tauri::command(async)]

@@ -30,9 +30,12 @@ interface Props {
 /** The picture of an asset, or the sign of its category. */
 export function Picture({ asset, side, icon = 40, className, texture, onFail }: Props) {
   // The picture of a model may not be made yet. Then it is asked for a second time.
-  const [made, setMade] = useState(false);
-  const [asked, setAsked] = useState(false);
+  // Both are the address that they are about: a model that is turned has a new one.
+  const [madeOf, setMade] = useState("");
+  const [askedFor, setAsked] = useState("");
   const plain = texture ? pictureOfFile(texture, side) : pictureOf(asset, side);
+  const made = madeOf === plain;
+  const asked = askedFor === plain;
   const source = made ? `${plain}&made` : plain;
   const { width, height } = texture ?? asset;
   const possible = asset.picture && !failed.has(source);
@@ -49,13 +52,13 @@ export function Picture({ asset, side, icon = 40, className, texture, onFail }: 
   useEffect(() => {
     if (!asked) return;
     return wantPicture(asset, (worked) => {
-      if (worked) return setMade(true);
+      if (worked) return setMade(plain);
       failed.add(plain);
       setBroken(plain);
       onFail?.();
     });
     // The rest of the asset does not change what it looks like.
-  }, [asked, asset.id, asset.modified]);
+  }, [asked, plain]);
 
   const version = useLibraries((now) => now.version);
   useEffect(() => setBroken(""), [version]);
@@ -94,7 +97,7 @@ export function Picture({ asset, side, icon = 40, className, texture, onFail }: 
           draggable={false}
           onLoad={() => setLoaded(source)}
           onError={() => {
-            if (asset.solid && !made && !asset.missing) return setAsked(true);
+            if (asset.solid && !made && !asset.missing) return setAsked(plain);
             failed.add(source);
             setBroken(source);
             onFail?.();

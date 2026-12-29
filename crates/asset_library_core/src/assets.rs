@@ -257,6 +257,8 @@ pub struct Asset {
     /// The viewer can open it, and makes its picture too.
     pub solid: bool,
     pub favorite: bool,
+    /// The user wants to see it from its other side.
+    pub turned: bool,
 }
 
 const COLUMNS: &str = "a.id, a.name, a.kind, CASE WHEN a.chosen_kind IS NOT NULL THEN a.found_kind END,
@@ -267,7 +269,8 @@ const COLUMNS: &str = "a.id, a.name, a.kind, CASE WHEN a.chosen_kind IS NOT NULL
     (SELECT triangles FROM models WHERE file_id = a.file_id),
     (SELECT picture FROM models WHERE file_id = a.file_id),
     (SELECT path FROM files WHERE id = a.file_id),
-    EXISTS (SELECT 1 FROM favorites WHERE asset_id = a.id)";
+    EXISTS (SELECT 1 FROM favorites WHERE asset_id = a.id),
+    EXISTS (SELECT 1 FROM turned WHERE asset_id = a.id)";
 
 fn read_asset(row: &rusqlite::Row) -> rusqlite::Result<Asset> {
     let format: String = row.get(4)?;
@@ -279,6 +282,7 @@ fn read_asset(row: &rusqlite::Row) -> rusqlite::Result<Asset> {
         solid,
         path: row.get(19)?,
         favorite: row.get(20)?,
+        turned: row.get(21)?,
         id: row.get(0)?,
         name: row.get(1)?,
         kind: row.get(2)?,
@@ -498,6 +502,8 @@ pub struct Source {
     pub modified: i64,
     pub format: String,
     pub in_cloud: bool,
+    /// Its asset is shown from the other side.
+    pub turned: bool,
 }
 
 /// The main file of an asset.
@@ -511,7 +517,8 @@ pub fn source_of_file(db: &Connection, file_id: i64) -> Result<Source> {
 
 fn find_source(db: &Connection, which: &str, id: i64) -> Result<Source> {
     let mut find = db.prepare_cached(&format!(
-        "SELECT files.id, roots.path, files.path, files.modified, files.format, content = 'cloud'
+        "SELECT files.id, roots.path, files.path, files.modified, files.format, content = 'cloud',
+             EXISTS (SELECT 1 FROM turned JOIN assets ON assets.id = turned.asset_id WHERE assets.file_id = files.id)
          FROM files JOIN roots ON roots.id = files.root_id WHERE files.id = {which}"
     ))?;
     find.query_row([id], |row| {
@@ -521,6 +528,7 @@ fn find_source(db: &Connection, which: &str, id: i64) -> Result<Source> {
             modified: row.get(3)?,
             format: row.get(4)?,
             in_cloud: row.get(5)?,
+            turned: row.get(6)?,
         })
     })
     .optional()?

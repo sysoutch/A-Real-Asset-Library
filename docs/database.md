@@ -4,7 +4,7 @@ SQLite with WAL, foreign keys on. `PRAGMA user_version` is the schema version. E
 `crates/asset_library_core/migrations`. A table arrives with the phase that uses it, so there are no empty tables that pretend
 to be features. The whole plan is here so that later parts fit.
 
-## Now (version 5)
+## Now (version 6)
 
 | Table | What it holds |
 | --- | --- |
@@ -22,6 +22,7 @@ to be features. The whole plan is here so that later parts fit.
 | `texture_maps` | The textures of a material and what each is for. A packed one has one entry, its channels are in `maps.rs` |
 | `map_choices` | What the user said about a texture: which material it belongs to, and as what |
 | `favorites`, `notes` | One row for each asset that has it |
+| `turned` | Models that the user turned around in the viewer. Only the view and the picture turn |
 | `tags`, `asset_tags` | Names, and which assets have them. A tag goes with its last asset |
 | `collections` | A tree with names and notes. A project is a collection at the top with `is_project` |
 | `collection_assets` | What is directly in a collection. Lists also show what is in those inside |

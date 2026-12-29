@@ -28,11 +28,14 @@ describe("faceFront", () => {
   };
   it("turns what A Real Engine made towards the camera, and leaves the thing itself alone", () => {
     const mesh = nose();
-    expect(boxOf(faceFront(mesh, "A Real Engine")).getCenter(new Vector3()).z).toBeCloseTo(2);
+    expect(boxOf(faceFront(mesh, "A Real Engine", false)).getCenter(new Vector3()).z).toBeCloseTo(2);
     expect(mesh.position.toArray()).toEqual([0, 1, -2]);
   });
+  it.each([["A Real Engine", -2], [undefined, 2]])("shows the other side of what the user turned: %s", (madeWith, z) => {
+    expect(boxOf(faceFront(nose(), madeWith, true)).getCenter(new Vector3()).z).toBeCloseTo(z);
+  });
   it.each([undefined, "Khronos glTF Blender I/O v4.5.47"])("leaves the rest as it is: %s", (madeWith) => {
-    expect(boxOf(faceFront(nose(), madeWith)).getCenter(new Vector3()).z).toBeCloseTo(-2);
+    expect(boxOf(faceFront(nose(), madeWith, false)).getCenter(new Vector3()).z).toBeCloseTo(-2);
   });
 });
 

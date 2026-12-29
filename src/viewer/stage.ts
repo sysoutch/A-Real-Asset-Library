@@ -184,9 +184,9 @@ export class Stage {
     return { width: this.gridSquare, inMeters: this.inMeters };
   }
 
-  async showModel(url: string, format: string, dresses: Dress[]): Promise<Opened | null> {
+  async showModel(url: string, format: string, dresses: Dress[], turned: boolean): Promise<Opened | null> {
     const mine = (this.wanted += 1);
-    const opened = await openModel(url, format, this.renderer, dresses);
+    const opened = await openModel(url, format, this.renderer, dresses, turned);
     // Meanwhile somebody went on to the next.
     if (this.gone || mine !== this.wanted) {
       discard(opened.object);
@@ -194,6 +194,7 @@ export class Stage {
     }
     this.clear();
     this.opened = opened;
+    this.turned = turned;
     let { object } = opened;
     const { toMeters } = opened;
     this.inMeters = toMeters !== null;
@@ -265,9 +266,21 @@ export class Stage {
   /** Turns it from lying to standing and further, for files that do not say where up is. */
   tip() {
     if (!this.object) return;
-    this.object.rotateOnWorldAxis(new Vector3(1, 0, 0), -Math.PI / 2);
-    this.box = boxOf(this.object);
-    this.points = outlineOf(this.object);
+    this.rotate(this.object, new Vector3(1, 0, 0), -Math.PI / 2);
+  }
+
+  /** Shows a model from its other side, or from the usual one again. */
+  turnAround(turned: boolean) {
+    if (!this.object || !this.opened || turned === this.turned) return;
+    this.turned = turned;
+    this.rotate(this.object, new Vector3(0, 1, 0), Math.PI);
+  }
+  private turned = false;
+
+  private rotate(object: Object3D, axis: Vector3, angle: number) {
+    object.rotateOnWorldAxis(axis, angle);
+    this.box = boxOf(object);
+    this.points = outlineOf(object);
     this.settle();
     this.fit();
   }

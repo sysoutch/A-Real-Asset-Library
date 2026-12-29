@@ -1,4 +1,4 @@
-//! What the user says about single assets: favorites, tags and notes.
+//! What the user says about single assets: favorites, tags, notes and which way they look.
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::Serialize;
@@ -75,6 +75,15 @@ pub fn set_favorite(db: &Connection, ids: &[i64], on: bool) -> Result<()> {
             params![some, now()],
         )?,
         false => db.execute("DELETE FROM favorites WHERE asset_id IN (SELECT value FROM json_each(?1))", [some])?,
+    };
+    Ok(())
+}
+
+/// Shows a model from its other side.
+pub fn set_turned(db: &Connection, id: i64, on: bool) -> Result<()> {
+    match on {
+        true => db.execute("INSERT OR IGNORE INTO turned (asset_id) SELECT id FROM assets WHERE id = ?1", [id])?,
+        false => db.execute("DELETE FROM turned WHERE asset_id = ?1", [id])?,
     };
     Ok(())
 }
@@ -186,6 +195,7 @@ pub fn delete_tag(db: &Connection, id: i64) -> Result<()> {
 pub(crate) fn hand_over(step: &Transaction, from: i64, to: i64) -> Result<()> {
     for sql in [
         "INSERT OR IGNORE INTO favorites (asset_id, added_at) SELECT ?2, added_at FROM favorites WHERE asset_id = ?1",
+        "INSERT OR IGNORE INTO turned (asset_id) SELECT ?2 FROM turned WHERE asset_id = ?1",
         "INSERT INTO notes (asset_id, text) SELECT ?2, text FROM notes WHERE asset_id = ?1
          ON CONFLICT (asset_id) DO UPDATE SET text = notes.text || char(10) || excluded.text
          WHERE notes.text <> excluded.text",

@@ -65,8 +65,10 @@ pub fn get(cache: &Path, source: &Source, side: u32) -> Result<Thumb> {
     Ok(Thumb { bytes, mime })
 }
 
+/// Each side of a model has a picture of its own, so turning it back is quick.
 fn drawn_name(source: &Source, version: u32) -> String {
-    format!("{}-{}-drawn{version}.webp", source.file_id, source.modified)
+    let side = if source.turned { "-turned" } else { "" };
+    format!("{}-{}-drawn{version}{side}.webp", source.file_id, source.modified)
 }
 
 fn folder_of(cache: &Path, source: &Source) -> PathBuf {

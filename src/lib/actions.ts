@@ -41,6 +41,11 @@ export async function setFavorite(ids: number[], on: boolean) {
   if (ids.length > 0 && (await attempt(() => api.setFavorite(ids, on)))) await renewMarks();
 }
 
+/** Shows a model from its other side, also in lists and after a restart. */
+export async function setTurned(id: number, on: boolean) {
+  if (await attempt(() => api.setTurned(id, on))) await renewMarks();
+}
+
 /** On if any of them is not one yet, as people expect of a switch for many. */
 export function toggleFavorites(ids: number[]) {
   const { rows } = useRows.getState();

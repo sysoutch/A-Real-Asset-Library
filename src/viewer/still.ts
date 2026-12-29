@@ -29,9 +29,9 @@ function enter() {
 }
 
 /** Opens a model and takes a picture of it. */
-export async function takeStill(url: string, format: string, dresses: Dress[]): Promise<Still> {
+export async function takeStill(url: string, format: string, dresses: Dress[], turned: boolean): Promise<Still> {
   const { renderer, scene, canvas } = enter();
-  const { object, clips, measured } = await openModel(url, format, renderer, dresses);
+  const { object, clips, measured } = await openModel(url, format, renderer, dresses, turned);
   const light = keyLight();
   const bare = measured.meshes === 0;
   if (bare && clips[0]) pose(object, clips[0]);

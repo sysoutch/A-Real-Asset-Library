@@ -78,6 +78,30 @@ fn favorites_and_notes() {
 }
 
 #[test]
+fn a_turned_model_has_a_picture_of_its_own() {
+    use asset_library_core::assets::source;
+    use asset_library_core::thumbs::{drawn, keep_drawn, Drawn};
+    const PICTURE: &[u8] = b"RIFF\0\0\0\0WEBPVP8 ";
+    let mut place = Place::new();
+    place.write("chest.stl", b"solid chest");
+    place.scan();
+    let chest = id(&place, "chest");
+    let cache = tempfile::tempdir().unwrap();
+    let state = |place: &Place| drawn(cache.path(), &source(&place.db, chest).unwrap());
+    keep_drawn(cache.path(), &source(&place.db, chest).unwrap(), PICTURE).unwrap();
+    marks::set_turned(&place.db, chest, true).unwrap();
+    marks::set_turned(&place.db, chest, true).unwrap();
+    assert!(place.details("chest").asset.turned);
+    assert_eq!(state(&place), Drawn::NotYet);
+    place.scan();
+    assert!(place.details("chest").asset.turned, "a scan forgot it");
+    marks::set_turned(&place.db, chest, false).unwrap();
+    assert!(!place.details("chest").asset.turned);
+    assert_eq!(state(&place), Drawn::There);
+    assert_eq!(fs::read(place.disk.path().join("chest.stl")).unwrap(), b"solid chest");
+}
+
+#[test]
 fn collections_inside_of_each_other() {
     let place = small();
     let db = &place.db;

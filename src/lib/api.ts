@@ -118,6 +118,8 @@ export interface Asset {
   /** The viewer can open it, and makes its picture too. */
   solid: boolean;
   favorite: boolean;
+  /** The user wants to see it from its other side. */
+  turned: boolean;
 }
 
 export interface AssetFile {
@@ -360,16 +362,18 @@ export const api = {
   modelDress: (id: number) => invoke<PackMaterial[]>("model_dress", { id }),
   modelPicture: (id: number) => invoke<"notYet" | "there" | "failed">("model_picture", { id }),
   /** No bytes are "it did not work", so that nobody tries again. */
-  keepModelPicture: (asset: Pick<Asset, "id" | "modified">, picture: ArrayBuffer, measured: Measured | null) =>
+  keepModelPicture: (asset: Pick<Asset, "id" | "modified" | "turned">, picture: ArrayBuffer, measured: Measured | null) =>
     invoke<void>("keep_model_picture", new Uint8Array(picture), {
       headers: {
         asset: String(asset.id),
         modified: String(asset.modified),
+        turned: String(asset.turned),
         ...(measured ? { measured: JSON.stringify(measured) } : {}),
       },
     }),
   marks: (ids: number[]) => invoke<Marks>("marks", { ids }),
   setFavorite: (ids: number[], on: boolean) => invoke<void>("set_favorite", { ids, on }),
+  setTurned: (id: number, on: boolean) => invoke<void>("set_turned", { id, on }),
   setNote: (id: number, text: string) => invoke<void>("set_note", { id, text }),
   tags: () => invoke<TagCount[]>("tags"),
   /** Several names are separated by commas. */
@@ -445,9 +449,9 @@ export const events = {
 /** Goes up with `DRAWN` in `thumbs.rs`, or else the window keeps showing the old pictures of models. */
 const DRAWN = 2;
 
-/** The address of a picture of an asset. A changed file has another one. */
-export function pictureOf(asset: Pick<Asset, "id" | "modified">, side: 320 | 1280): string {
-  return `${convertFileSrc(String(asset.id), "thumb")}?side=${side}&v=${asset.modified}-${DRAWN}`;
+/** The address of a picture of an asset. A changed file has another one, and so has the other side of a model. */
+export function pictureOf(asset: Pick<Asset, "id" | "modified" | "turned">, side: 320 | 1280): string {
+  return `${convertFileSrc(String(asset.id), "thumb")}?side=${side}&v=${asset.modified}-${DRAWN}${asset.turned ? "-turned" : ""}`;
 }
 
 /** The same for one texture of a material. */

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice, Spinner } from "@/components/status";
-import { attempt } from "@/lib/actions";
+import { attempt, setTurned } from "@/lib/actions";
 import { api, fileUrl, lightUrl, messageOf, modelUrl, pictureOfFile, type Asset } from "@/lib/api";
 import { countOf, formatLength } from "@/lib/format";
 import { useViewer } from "@/stores/viewer";
@@ -71,7 +71,7 @@ export function Viewer({ asset }: { asset: Asset }) {
     setParts(NO_PARTS);
     const show = async () => {
       if (sort === "model") {
-        const opened = await stage.showModel(modelUrl(asset), asset.format, await dressesOf(asset));
+        const opened = await stage.showModel(modelUrl(asset), asset.format, await dressesOf(asset), asset.turned);
         if (current && opened) {
           setLost(opened.lost);
           setParts(opened.measured);
@@ -85,6 +85,11 @@ export function Viewer({ asset }: { asset: Asset }) {
     show().catch((error: unknown) => current && setState({ is: "broken", why: error instanceof Error ? reasonOf(error) : messageOf(error) }));
     return () => void (current = false);
   }, [stage, asset.id, asset.modified]);
+
+  // Also once it is open, because it may have been turned meanwhile.
+  useEffect(() => {
+    if (state.is === "ready") stage?.turnAround(asset.turned);
+  }, [stage, state, asset.turned]);
 
   useEffect(() => stage?.setLook({ ...look, surroundings: sort === "light" ? look.sky : look.surroundings }), [stage, look, sort]);
   useEffect(() => {
@@ -117,12 +122,13 @@ export function Viewer({ asset }: { asset: Asset }) {
       else if (key === "w") set({ wire: !wire });
       else if (key === "g") set({ grid: !grid });
       else if (key === "b") set({ bones: !bones });
+      else if (key === "t" && sort === "model") void setTurned(asset.id, !asset.turned);
       else return;
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [stage]);
+  }, [stage, sort, asset.id, asset.turned]);
 
   const square = state.is === "ready" && look.grid && sort === "model" ? stage?.square : undefined;
   return (
@@ -153,7 +159,7 @@ export function Viewer({ asset }: { asset: Asset }) {
           One square is {square.inMeters ? formatLength(square.width) : `${square.width} ${square.width === 1 ? "unit" : "units"}`}
         </p>
       )}
-      {state.is === "ready" && stage && <Controls stage={stage} playing={playing} sort={sort} hasBones={bones > 0 && meshes > 0} hasBody={sort !== "model" || meshes > 0} loose={LOOSE.has(asset.format)} />}
+      {state.is === "ready" && stage && <Controls stage={stage} playing={playing} sort={sort} hasBones={bones > 0 && meshes > 0} hasBody={sort !== "model" || meshes > 0} loose={LOOSE.has(asset.format)} turned={asset.turned} onTurn={() => void setTurned(asset.id, !asset.turned)} />}
     </div>
   );
 }

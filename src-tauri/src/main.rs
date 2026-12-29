@@ -61,6 +61,7 @@ fn main() {
             commands::keep_model_picture,
             commands::marks,
             commands::set_favorite,
+            commands::set_turned,
             commands::set_note,
             commands::tags,
             commands::add_tags,

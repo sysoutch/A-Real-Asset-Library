@@ -35,9 +35,9 @@ const standUp = (object: Object3D) => {
 const REAL_ENGINE = "A Real Engine";
 
 /** Things of A Real Engine look along -Z, away from the camera. Others look along +Z, as glTF wants it.
- * Only what is shown gets turned, never the file. */
-export function faceFront(object: Object3D, madeWith?: string): Object3D {
-  if (madeWith !== REAL_ENGINE) return object;
+ * Where that is wrong, the user has `turned` it. Only what is shown gets turned, never the file. */
+export function faceFront(object: Object3D, madeWith: string | undefined, turned: boolean): Object3D {
+  if ((madeWith === REAL_ENGINE) === turned) return object;
   // Around it, because an animation may move the object itself.
   const group = new Group();
   group.rotation.y = Math.PI;
@@ -269,7 +269,7 @@ function measure({ object, clips = [], toMeters }: Loaded): Measured {
 }
 
 /** Opens a model with all that belongs to it. */
-export async function openModel(url: string, format: string, renderer: WebGLRenderer, dresses: Dress[] = []): Promise<Opened> {
+export async function openModel(url: string, format: string, renderer: WebGLRenderer, dresses: Dress[], turned: boolean): Promise<Opened> {
   const manager = new LoadingManager();
   const lost = new Set<string>();
   manager.onError = (address) => {
@@ -294,7 +294,7 @@ export async function openModel(url: string, format: string, renderer: WebGLRend
   tone(loaded.object);
   const measured = measure(loaded);
   if (measured.meshes === 0 && !measured.bones) throw new Error("There is nothing to see in this file.");
-  return { object: faceFront(loaded.object, loaded.madeWith), clips: loaded.clips ?? [], lost: [...lost], measured, toMeters: loaded.toMeters ?? null };
+  return { object: faceFront(loaded.object, loaded.madeWith, turned), clips: loaded.clips ?? [], lost: [...lost], measured, toMeters: loaded.toMeters ?? null };
 }
 
 /** Whiter than any paint, which hides the shape. */

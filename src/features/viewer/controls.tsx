@@ -1,5 +1,5 @@
 import {
-  ArrowBendUpRight, Bone, CornersOut, Cube, Cylinder, GridNine, Pause, Play, Polygon, Sphere, Square, SunHorizon,
+  ArrowBendUpRight, ArrowsClockwise, Bone, CornersOut, Cube, Cylinder, GridNine, Pause, Play, Polygon, Sphere, Square, SunHorizon,
 } from "@phosphor-icons/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -133,10 +133,13 @@ interface Props {
   hasBody: boolean;
   /** The file does not say where up is. */
   loose: boolean;
+  /** It is shown from its other side. */
+  turned: boolean;
+  onTurn: () => void;
 }
 
 /** What can be changed about the view, at the bottom of it. */
-export function Controls({ stage, playing, sort, hasBones, hasBody, loose }: Props) {
+export function Controls({ stage, playing, sort, hasBones, hasBody, loose, turned, onTurn }: Props) {
   const now = useViewer();
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-5 flex flex-col items-center gap-2 px-4 [&>*]:pointer-events-auto">
@@ -158,6 +161,7 @@ export function Controls({ stage, playing, sort, hasBones, hasBody, loose }: Pro
         )}
         {hasBones && <Toggle on={now.bones} label="Skeleton (B)" onClick={() => now.set({ bones: !now.bones })}><Bone size={16} /></Toggle>}
         {loose && <Toggle label="Turn upright" onClick={() => stage.tip()}><ArrowBendUpRight size={16} /></Toggle>}
+        {sort === "model" && <Toggle on={turned} label="Turn around (T)" onClick={onTurn}><ArrowsClockwise size={16} /></Toggle>}
         <Toggle on={now.grid} label="Grid (G)" onClick={() => now.set({ grid: !now.grid })}><GridNine size={16} /></Toggle>
         <Light fixed={sort === "light"} />
         <span className="mx-1 h-4 w-px bg-line" />
