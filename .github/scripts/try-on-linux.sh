@@ -11,7 +11,16 @@ work=$(mktemp -d)
 export ASSET_LIBRARY_DATA="$work/data"
 running=
 
-stop() { [ -z "$running" ] || { kill "$running" 2>/dev/null || true; wait "$running" 2>/dev/null || true; running=; }; }
+# An AppImage starts the app as a program of its own. All of them are one group, and all have to
+# go: the app runs only once, so a second start would only wake the first.
+stop() {
+  [ -n "$running" ] || return 0
+  kill -- "-$running" 2>/dev/null || true
+  for _ in $(seq 20); do pgrep -g "$running" >/dev/null || break; sleep 0.5; done
+  kill -KILL -- "-$running" 2>/dev/null || true
+  wait "$running" 2>/dev/null || true
+  running=
+}
 trap 'stop; rm -rf "$work"' EXIT
 
 # until_true <seconds> <command...>
@@ -23,7 +32,7 @@ until_true() {
     sleep 1
   done
 }
-start() { "$app" & running=$!; }
+start() { setsid "$app" & running=$!; }
 has_tables() { sqlite3 "$ASSET_LIBRARY_DATA/library.db" 'SELECT 1 FROM turned LIMIT 1' >/dev/null 2>&1; }
 # An empty file would mean that the viewer tried and could not.
 has_pictures() { [ "$(find "$ASSET_LIBRARY_DATA/pictures" -name '*-drawn*.webp' -size +0 2>/dev/null | wc -l)" -eq "$models" ]; }
