@@ -46,7 +46,7 @@ export function Maps({ asset, shown, onShow }: Props) {
           align="end"
           trigger={<Button variant="ghost" size="icon" aria-label="More for this material" className="-my-1 -mr-1.5"><DotsThree size={18} weight="bold" /></Button>}
         >
-          <MenuItem onSelect={() => useDialogs.getState().open({ name: "combine", ids: [asset.id], first: asset.name })}>Rename in Quarry…</MenuItem>
+          <MenuItem onSelect={() => useDialogs.getState().open({ name: "combine", ids: [asset.id], first: asset.name })}>Rename in the library…</MenuItem>
           <MenuItem onSelect={() => void splitMaterials([asset.id])}>Take apart into textures</MenuItem>
           {byHand && <MenuItem onSelect={() => void forgetMapChoices([asset.id])}>Go by the file names again</MenuItem>}
         </Menu>

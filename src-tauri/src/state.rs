@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use quarry_core::unity::{Dress, Index};
-use quarry_core::watch::Watcher;
-use quarry_core::{assets, database, libraries, models, settings, Result};
+use asset_library_core::unity::{Dress, Index};
+use asset_library_core::watch::Watcher;
+use asset_library_core::{assets, database, libraries, models, settings, Result};
 use rusqlite::Connection;
 use tauri::AppHandle;
 
@@ -94,7 +94,7 @@ impl App {
         Ok(roots.map(|root| (root.id, PathBuf::from(root.path))).collect())
     }
 
-    /// Finds what changed while Quarry was closed.
+    /// Finds what changed while the app was closed.
     pub fn scan_all_at_start(&self) {
         for (id, _) in self.roots().unwrap_or_default() {
             self.scanner.add(id, false);

@@ -1,6 +1,6 @@
 [package]
-name = "quarry"
-description = "The desktop app: windows, commands and events around quarry_core."
+name = "a-real-asset-library"
+description = "The desktop app: windows, commands and events around asset_library_core."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -9,8 +9,8 @@ publish.workspace = true
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
-quarry_core.workspace = true
-quarry_integrations.workspace = true
+asset_library_core.workspace = true
+asset_library_integrations.workspace = true
 percent-encoding = "2"
 serde.workspace = true
 rusqlite = { version = "0.37", features = ["bundled"] }

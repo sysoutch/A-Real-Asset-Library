@@ -6,9 +6,9 @@
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use quarry_core::formats::{Family, Format};
-use quarry_core::thumbs::{self, Thumb};
-use quarry_core::{assets, database, locate, Error, Result};
+use asset_library_core::formats::{Family, Format};
+use asset_library_core::thumbs::{self, Thumb};
+use asset_library_core::{assets, database, locate, Error, Result};
 use tauri::http::{header, Request, Response, StatusCode};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 

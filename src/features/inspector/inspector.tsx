@@ -139,7 +139,7 @@ function Spare() {
     <div className="px-4 pb-4">
       <p className="data text-xl font-semibold">{formatSize(spare[1])}</p>
       <p className="text-ink-2">
-        in {countOf(spare[0], "file")} that {spare[0] === 1 ? "is a copy" : "are copies"} of others. Quarry does not delete files. Use “Show in
+        in {countOf(spare[0], "file")} that {spare[0] === 1 ? "is a copy" : "are copies"} of others. The app does not delete files. Use “Show in
         Explorer” to look at them, and check first that no project needs them.
       </p>
     </div>
@@ -240,13 +240,13 @@ function One({ id }: { id: number }) {
           )}
           {asset.missing && (
             <Notice tone="danger">
-              This file is gone from its folder. If it comes back, Quarry finds it again. To take it off the list, choose
+              This file is gone from its folder. If it comes back, the app finds it again. To take it off the list, choose
               “Forget missing assets” in the menu of its folder.
             </Notice>
           )}
           {!asset.missing && trouble && <Notice tone="warn">{trouble}</Notice>}
           {!asset.missing && !trouble && failed && (
-            <Notice tone="warn">{asset.solid ? "The viewer could not open this file. It may be damaged, or packed in a way that Quarry does not know." : "No picture could be made of this file. It may be damaged."}</Notice>
+            <Notice tone="warn">{asset.solid ? "The viewer could not open this file. It may be damaged, or packed in a way that the app does not know." : "No picture could be made of this file. It may be damaged."}</Notice>
           )}
           {!asset.missing && asset.lost.length > 0 && (
             <Notice tone="warn">

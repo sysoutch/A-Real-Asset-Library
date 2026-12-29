@@ -42,7 +42,7 @@ function Welcome() {
         </Button>
       }
     >
-      Quarry finds the models, textures, HDRIs and sounds in it, and in all folders inside. Your files stay where they
+      The app finds the models, textures, HDRIs and sounds in it, and in all folders inside. Your files stay where they
       are, and are never changed. You can also drop folders here.
     </Page>
   );
@@ -105,11 +105,11 @@ export function Empty({ first }: { first: boolean }) {
       Add folders to {add.name}
     </Button>
   );
-  if (view === "all") return <Page title="No assets here yet" action={button}>Quarry shows what is in the folders of a library.</Page>;
+  if (view === "all") return <Page title="No assets here yet" action={button}>The app shows what is in the folders of a library.</Page>;
   if (view === "material") {
     return (
       <Page title="No materials here">
-        Quarry puts textures together when their names say what they are for, such as brick_color.png and
+        The app puts textures together when their names say what they are for, such as brick_color.png and
         brick_normal.png. For others, select the textures, right-click, and choose “Combine into a material”.
       </Page>
     );

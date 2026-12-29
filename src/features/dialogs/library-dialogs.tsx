@@ -174,7 +174,7 @@ export function RemoveLibrary({ library }: { library: Library }) {
         await leave({ libraryId: library.id });
       }}
     >
-      Quarry forgets this library with the tags, notes and categories that you gave its assets. No file on your disk is touched.
+      The app forgets this library with the tags, notes and categories that you gave its assets. No file on your disk is touched.
     </Confirm>
   );
 }
@@ -189,7 +189,7 @@ export function RemoveFolder({ root }: { root: Root }) {
         await leave({ rootId: root.id });
       }}
     >
-      Quarry forgets {countOf(root.assets, "asset")} with their tags, notes and categories. The folder and its files stay on
+      The app forgets {countOf(root.assets, "asset")} with their tags, notes and categories. The folder and its files stay on
       your disk.
     </Confirm>
   );
@@ -206,7 +206,7 @@ export function ForgetMissing({ root }: { root: Root }) {
         await renewAll();
       }}
     >
-      Their files are not in {root.path} any more. If they come back later, they are new to Quarry, without their
+      Their files are not in {root.path} any more. If they come back later, they are new to the app, without their
       tags, notes and categories.
     </Confirm>
   );

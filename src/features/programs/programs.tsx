@@ -7,7 +7,7 @@ import { useConnections } from "@/stores/connections";
 import { versionOf } from "./connect";
 import { ProgramMark } from "./marks";
 
-/** The programs that Quarry works with, for the settings. */
+/** The programs that the app works with, for the settings. */
 export function Programs() {
   const programs = useConnections((now) => now.programs);
   const load = () => attempt(() => useConnections.getState().loadPrograms());
@@ -22,7 +22,7 @@ export function Programs() {
   return (
     <section aria-label="Programs" className="border-t pt-3.5">
       <h3 className="font-medium">Programs</h3>
-      <p className="text-ink-3">Quarry imports into their projects, or opens assets in them.</p>
+      <p className="text-ink-3">This app imports into their projects, or opens assets in them.</p>
       <ul className="mt-2 flex flex-col">
         {programs.map((program) => {
           const { chosen } = program;
@@ -34,9 +34,9 @@ export function Programs() {
                   {program.name} <span className="data font-normal text-ink-3">{versionOf(program)}</span>
                 </p>
                 {chosen && <p title={chosen.path} className="data truncate text-xs text-ink-3">{chosen.path}</p>}
-                {chosen && !program.tested && <p className="text-xs text-ink-3">Not tried with the real program yet. Quarry goes by what its maker documents.</p>}
+                {chosen && !program.tested && <p className="text-xs text-ink-3">Not tried with the real program yet. This app goes by what its maker documents.</p>}
                 {!chosen && <p className="text-xs text-ink-3">{program.project ? "Imports into projects" : "Opens assets"}, once it is installed.</p>}
-                {chosen?.untested && <p className="text-xs text-warn">Newer than {program.tested}, the newest that Quarry was tested with.</p>}
+                {chosen?.untested && <p className="text-xs text-warn">Newer than {program.tested}, the newest that this app was tested with.</p>}
               </div>
               {program.byHand && (
                 <Button size="sm" variant="ghost" onClick={() => void attempt(() => api.chooseProgram(program.id, null)).then(load)}>Reset</Button>

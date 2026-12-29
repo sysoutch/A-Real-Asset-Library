@@ -3,6 +3,24 @@
 version = 4
 
 [[package]]
+name = "a-real-asset-library"
+version = "0.1.0"
+dependencies = [
+ "asset_library_core",
+ "asset_library_integrations",
+ "percent-encoding",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-window-state",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -49,6 +67,43 @@ name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
+
+[[package]]
+name = "asset_library_core"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "flate2",
+ "image",
+ "imagesize",
+ "notify",
+ "notify-debouncer-full",
+ "rayon",
+ "rusqlite",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.27",
+ "walkdir",
+]
+
+[[package]]
+name = "asset_library_integrations"
+version = "0.1.0"
+dependencies = [
+ "asset_library_core",
+ "base64 0.22.1",
+ "image",
+ "rayon",
+ "ron",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "windows-registry",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "async-broadcast"
@@ -2793,61 +2848,6 @@ name = "pxfm"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "740e594f0899d249fa3a476bb2bdb6e1854ab64aa7729113a19b16db138a0a1c"
-
-[[package]]
-name = "quarry"
-version = "0.1.0"
-dependencies = [
- "percent-encoding",
- "quarry_core",
- "quarry_integrations",
- "rusqlite",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-plugin-window-state",
-]
-
-[[package]]
-name = "quarry_core"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "flate2",
- "image",
- "imagesize",
- "notify",
- "notify-debouncer-full",
- "rayon",
- "rusqlite",
- "ruzstd",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.27",
- "walkdir",
-]
-
-[[package]]
-name = "quarry_integrations"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "image",
- "quarry_core",
- "rayon",
- "ron",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "windows-registry",
- "windows-sys 0.61.2",
-]
 
 [[package]]
 name = "quick-error"

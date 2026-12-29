@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use quarry_core::{assets, thumbs, Error, Result};
-use quarry_integrations::import::{self, Checked, Library, Report};
-use quarry_integrations::store::{self, Connection, Event, Import, Known, Recent};
-use quarry_integrations::{by_id, Options, BLENDER};
+use asset_library_core::{assets, thumbs, Error, Result};
+use asset_library_integrations::import::{self, Checked, Library, Report};
+use asset_library_integrations::store::{self, Connection, Event, Import, Known, Recent};
+use asset_library_integrations::{by_id, Options, BLENDER};
 use tauri::ipc::Channel;
 use tauri::State;
 
@@ -35,7 +35,7 @@ pub fn connections(app: State<App>) -> Result<Vec<Connection>> {
     store::connections(&app.db())
 }
 
-/// Connects a project to one in Quarry, or to a new one.
+/// Connects a project to one in the app, or to a new one.
 #[tauri::command(async)]
 pub fn connect_project(app: State<App>, program: String, path: PathBuf, collection: Option<i64>) -> Result<Connection> {
     let db = app.db();
@@ -87,7 +87,7 @@ pub fn import_history(app: State<App>, connection: i64) -> Result<Vec<Event>> {
     store::history(&app.db(), connection)
 }
 
-/// Gives an import what it needs from the rest of Quarry.
+/// Gives an import what it needs from the rest of the app.
 fn with_library<T>(app: &App, work: impl FnOnce(&Library) -> Result<T>) -> Result<T> {
     let blender = store::chosen(&app.db(), by_id(BLENDER)?)?;
     work(&Library {

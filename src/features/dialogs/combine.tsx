@@ -33,8 +33,8 @@ export function Combine({ ids, first }: { ids: number[]; first: string }) {
       title={rename ? "Rename material" : `Combine ${ids.length} assets into a material`}
       about={
         rename
-          ? "Only the name in Quarry changes. The files keep theirs."
-          : "Quarry goes by the file names to tell what each texture is for. You can correct that afterwards. The files stay as they are."
+          ? "Only the name in the library changes. The files keep theirs."
+          : "The app goes by the file names to tell what each texture is for. You can correct that afterwards. The files stay as they are."
       }
       onClose={close}
       actions={

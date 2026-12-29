@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use quarry_core::scan::{scan, Outcome, Progress, Stage, Summary};
-use quarry_core::{database, libraries};
+use asset_library_core::scan::{scan, Outcome, Progress, Stage, Summary};
+use asset_library_core::{database, libraries};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 

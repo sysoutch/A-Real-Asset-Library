@@ -63,7 +63,7 @@ export function Export({ ids, first }: { ids: number[]; first: string }) {
   return (
     <Dialog
       title={`Copy ${countOf(ids.length, "asset")} to a folder`}
-      about="Quarry makes a new folder and copies the assets into it, with all files that belong to them. The originals stay as they are."
+      about="The app makes a new folder and copies the assets into it, with all files that belong to them. The originals stay as they are."
       onClose={() => { if (busy) stop(); else close(); }}
       actions={
         busy ? (

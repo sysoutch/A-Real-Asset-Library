@@ -125,7 +125,7 @@ export function TitleBar() {
         className="flex shrink-0 items-center gap-2 pr-2 pl-4"
       >
         <Logo />
-        {!narrow && <span data-tauri-drag-region className="text-base font-semibold">Quarry</span>}
+        {!narrow && <span data-tauri-drag-region className="text-base font-semibold whitespace-nowrap">A Real Asset Library</span>}
         <Tooltip text={sidebar ? "Make the sidebar small" : "Show the sidebar"} keys="Ctrl B">
           <Button variant="ghost" size="icon" aria-label="Sidebar" aria-expanded={sidebar} onClick={toggleSidebar} className="ml-auto">
             <SidebarSimple size={16} />

@@ -3,17 +3,17 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use quarry_core::assets::{Asset, Counts, Details, Filter, Sort};
-use quarry_core::collections::Collection;
-use quarry_core::export::{self, Exported};
-use quarry_core::formats::Kind;
-use quarry_core::libraries::Library;
-use quarry_core::scan::Problem;
-use quarry_core::maps::Map;
-use quarry_core::marks::{Marks, TagCount};
-use quarry_core::thumbs::Drawn;
-use quarry_core::unity::Dress;
-use quarry_core::{assets, collections, copies, libraries, marks, materials, measured, thumbs, Error, Result};
+use asset_library_core::assets::{Asset, Counts, Details, Filter, Sort};
+use asset_library_core::collections::Collection;
+use asset_library_core::export::{self, Exported};
+use asset_library_core::formats::Kind;
+use asset_library_core::libraries::Library;
+use asset_library_core::scan::Problem;
+use asset_library_core::maps::Map;
+use asset_library_core::marks::{Marks, TagCount};
+use asset_library_core::thumbs::Drawn;
+use asset_library_core::unity::Dress;
+use asset_library_core::{assets, collections, copies, libraries, marks, materials, measured, thumbs, Error, Result};
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeBody, Request};
 use tauri::{AppHandle, State, WebviewWindow};
@@ -375,7 +375,7 @@ pub struct Storage {
     pictures: u64,
 }
 
-/// What Quarry itself takes on the disk.
+/// What the app itself takes on the disk.
 #[tauri::command(async)]
 pub fn storage(app: State<App>) -> Storage {
     let database = std::fs::metadata(app.folders.database());

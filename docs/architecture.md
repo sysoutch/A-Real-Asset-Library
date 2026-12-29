@@ -1,28 +1,28 @@
 # Architecture
 
-Quarry is a desktop app that keeps an index of 3D assets on the user's disks. The files stay where they are. Everything
-that Quarry knows lives in its own database, which can be deleted and built again from the files.
+A Real Asset Library is a desktop app that keeps an index of 3D assets on the user's disks. The files stay where they
+are. Everything that the app knows lives in its own database, which can be deleted and built again from the files.
 
 ```
-┌ React (src/) ─────────────────────────────────────────────┐
-│ views and components → stores → api.ts (typed commands)   │
-└───────────────┬──────────────── ▲ ────────────────────────┘
+┌ React (src/) ──────────────────────────────────────────────┐
+│ views and components → stores → api.ts (typed commands)    │
+└───────────────┬─────────────────▲──────────────────────────┘
      commands   │                 │ events, thumb:// and model://
-┌ src-tauri ────▼─────────────────┴─────────────────────────┐
-│ commands, events, jobs, picture protocol, window          │
-└───────────────┬───────────────────────────────────────────┘
-┌ crates/quarry_core ─▼──────────────────────────────────────┐
+┌ src-tauri ────▼─────────────────┴──────────────────────────┐
+│ commands, events, jobs, picture protocol, window           │
+└───────────────┬────────────────────────────────────────────┘
+┌ crates/asset_library_core ─────────────────────────────────┐
 │ libraries  scan  identify  assets (search)  thumbs  watch  │
 │ SQLite + FTS5                                              │
-└───────────────▲───────────────────────────────────────────┘
-┌ crates/quarry_integrations ────────────────────────────────┐
+└───────────────▲────────────────────────────────────────────┘
+┌ crates/asset_library_integrations ─────────────────────────┐
 │ trait Program ← a_real_engine, blender, unity, unreal …    │
 └────────────────────────────────────────────────────────────┘
 ```
 
 Rules that keep it modular:
 
-- `quarry_core` has no Tauri and no engine names in it. It is tested with `cargo test`, without a window.
+- `asset_library_core` has no Tauri and no engine names in it. It is tested with `cargo test`, without a window.
 - `src-tauri` has no logic of its own. A command opens the database, calls the core and returns the answer.
 - Integrations depend on the core, never the other way round.
 - The interface reaches the backend only through `src/lib/api.ts`.
@@ -30,7 +30,7 @@ Rules that keep it modular:
 ## Folders
 
 ```
-crates/quarry_core/        the core
+crates/asset_library_core/  the core
   migrations/              SQL, one file per schema version
   src/formats.rs           table of known formats, and how their first bytes look
   src/identify.rs          file → format, category, picture size, references
@@ -52,10 +52,10 @@ crates/quarry_core/        the core
   src/unity.rs             materials of Unity packs, only read
   src/watch.rs             changes on disk
   tests/                   whole scans of real folders
-crates/quarry_integrations/   other programs, see integrations.md
+crates/asset_library_integrations/  other programs, see integrations.md
 src-tauri/                 the app
 src/                       the interface
-  components/ui/           shadcn/ui parts, in Quarry's own look
+  components/ui/           shadcn/ui parts, in the app's own look
   features/                sidebar, browser, inspector, organize, programs, dialogs, viewer
   viewer/                  three.js: opening, light, camera, materials, stills
   stores/  lib/
@@ -149,8 +149,8 @@ A `Embedder` trait (text or picture → vector) with a local model behind it, of
 
 ## Safety
 
-- Quarry never writes to, moves or deletes the user's files. Removing a library removes the index only.
+- The app never writes to, moves or deletes the user's files. Removing a library removes the index only.
 - "Copy to a folder" always makes a new folder. If it is stopped or fails, only what it wrote itself is removed.
-- An import only writes into the folder of a connected project. It writes new files, and replaces only those that Quarry
+- An import only writes into the folder of a connected project. It writes new files, and replaces only those that the app
   wrote itself, after the user said so. If it fails, the project is as before.
 - Nothing is sent anywhere. There is no account and no telemetry.

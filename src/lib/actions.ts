@@ -176,7 +176,7 @@ export async function forgetMapChoices(ids: number[]) {
   if (await attempt(() => api.forgetMapChoices(ids))) await renewAll();
 }
 
-/** Pictures open large in Quarry, the rest in the program that Windows has for it. */
+/** Pictures open large in the app, the rest in the program that Windows has for it. */
 export function openAsset(asset: Asset) {
   if (asset.picture && !asset.missing) useDialogs.getState().open({ name: "look", id: asset.id });
   else void attempt(() => api.openFile(asset.id));
@@ -208,7 +208,7 @@ function tellTogether() {
   ended = [];
   if (offline.length > 0) {
     const names = offline.map((scan) => lastPart(scan.path)).join(", ");
-    toast.warning(`${names} cannot be reached. What Quarry knows about it stays.`);
+    toast.warning(`${names} cannot be reached. What the app knows about it stays.`);
   }
   if (scans.length === 0) return;
   const name = scans.length === 1 ? lastPart(scans[0].path) : countOf(scans.length, "folder");

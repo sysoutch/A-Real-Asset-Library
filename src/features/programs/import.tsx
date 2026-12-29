@@ -104,7 +104,7 @@ function Row({ one, room }: { one: CheckedImport; room: boolean }) {
           ))}
         </ul>
       )}
-      {!open && replaced.length > 0 && <p className="data mt-0.5 pl-[26px] text-xs text-ink-3">Replaces {replaced.some(isFolder) ? "the files" : countOf(replaced.length, "file")} that Quarry imported</p>}
+      {!open && replaced.length > 0 && <p className="data mt-0.5 pl-[26px] text-xs text-ink-3">Replaces {replaced.some(isFolder) ? "the files" : countOf(replaced.length, "file")} that the app imported</p>}
     </li>
   );
 }

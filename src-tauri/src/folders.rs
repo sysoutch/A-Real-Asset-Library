@@ -1,11 +1,11 @@
-//! Where Quarry keeps its own files.
+//! Where the app keeps its own files.
 
 use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager};
 
 /// Set this to use another place, for tests and for a portable copy.
-const OVERRIDE: &str = "QUARRY_DATA";
+const OVERRIDE: &str = "ASSET_LIBRARY_DATA";
 
 #[derive(Clone)]
 pub struct Folders {
@@ -22,7 +22,7 @@ impl Folders {
     }
 
     pub fn database(&self) -> PathBuf {
-        self.data.join("quarry.db")
+        self.data.join("library.db")
     }
 
     /// Pictures out of models while they are imported.

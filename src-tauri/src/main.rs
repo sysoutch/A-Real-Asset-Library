@@ -113,7 +113,7 @@ fn main() {
             }
         }),
         Err(error) => {
-            eprintln!("Quarry could not start: {error}");
+            eprintln!("A Real Asset Library could not start: {error}");
             std::process::exit(1);
         }
     }

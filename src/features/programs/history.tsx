@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 const WHAT: Record<ImportEvent["what"], string> = { imported: "Imported", updated: "Updated", failed: "Failed" };
 
-/** What Quarry did in a project. */
+/** What the app did in a project. */
 export function History({ connection }: { connection: Connection }) {
   const [events, setEvents] = useState<ImportEvent[] | null>(null);
   useEffect(() => void attempt(async () => setEvents(await api.importHistory(connection.id))), [connection.id]);

@@ -1,7 +1,7 @@
 # Database
 
 SQLite with WAL, foreign keys on. `PRAGMA user_version` is the schema version. Each version is one file in
-`crates/quarry_core/migrations`. A table arrives with the phase that uses it, so there are no empty tables that pretend
+`crates/asset_library_core/migrations`. A table arrives with the phase that uses it, so there are no empty tables that pretend
 to be features. The whole plan is here so that later parts fit.
 
 ## Now (version 5)
@@ -28,7 +28,7 @@ to be features. The whole plan is here so that later parts fit.
 | `connections` | A project of another program that belongs to a project here: program, folder, name, the settings used last |
 | `imports` | An asset is in a connected project, since when |
 | `import_files` | What was read and what was written for an import, with size, time and hash. The status is worked out from them |
-| `import_history` | What Quarry did in a project, also with assets that are gone |
+| `import_history` | What the app did in a project, also with assets that are gone |
 
 `files.sample` and `files.hash` are for duplicates. They are only filled for files that share their size, and then their
 sample, with another. `files.reader` says which version of the reader looked at a file, so that a new version reads it again.

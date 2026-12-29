@@ -4,7 +4,7 @@ import { api, type Connection, type Program } from "@/lib/api";
 interface Connections {
   /** Projects of other programs, by name. */
   connections: Connection[];
-  /** The programs that Quarry works with, whether they are there or not. */
+  /** The programs that the app works with, whether they are there or not. */
   programs: Program[];
   /** Goes up when something was imported, so that open details look again. */
   version: number;

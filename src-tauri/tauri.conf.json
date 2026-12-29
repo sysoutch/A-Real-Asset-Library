@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Quarry",
+  "productName": "A Real Asset Library",
   "version": "0.1.0",
-  "identifier": "ch.sysout.quarry",
+  "identifier": "ch.sysout.arealassetlibrary",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1437",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Quarry",
+        "title": "A Real Asset Library",
         "width": 1440,
         "height": 900,
         "minWidth": 760,

@@ -4,7 +4,8 @@ import { persist } from "zustand/middleware";
 export type Theme = "dark" | "light" | "system";
 
 export const TILE = { least: 96, most: 320, usual: 168 };
-export const SIDEBAR = { least: 200, most: 400, usual: 244, rail: 52 };
+/** At its smallest, the name of the app still fits into one line above it. */
+export const SIDEBAR = { least: 216, most: 400, usual: 244, rail: 52 };
 export const INSPECTOR = { least: 260, most: 560, usual: 320 };
 /** Below this width, both panels next to the assets would leave no room for them. */
 export const NARROW = 1040;

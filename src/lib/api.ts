@@ -241,14 +241,14 @@ export interface Storage {
 export interface Program {
   id: ProgramId;
   name: string;
-  /** The newest version that Quarry was tried with. Empty if nobody could try it yet. */
+  /** The newest version that the app was tried with. Empty if nobody could try it yet. */
   tested: string;
-  /** What a project of it is. `null` if Quarry only opens files in it. */
+  /** What a project of it is. `null` if the app only opens files in it. */
   project: string | null;
   /** The formats of files that it can open. */
   shows: string[];
   installations: Installation[];
-  /** The one that Quarry starts. */
+  /** The one that the app starts. */
   chosen: Installation | null;
   byHand: boolean;
 }
@@ -256,13 +256,13 @@ export interface Program {
 export interface Installation {
   path: string;
   version: string;
-  /** Newer than what Quarry was tried with. */
+  /** Newer than what the app was tried with. */
   untested: boolean;
 }
 
 export type ProgramId = "aRealEngine" | "blender" | "unity" | "unreal" | "cinema4d" | "max" | "sketchup";
 
-/** A project of a program that belongs to a project in Quarry. */
+/** A project of a program that belongs to a project in the app. */
 export interface Connection {
   id: number;
   collectionId: number;

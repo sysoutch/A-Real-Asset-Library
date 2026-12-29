@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { useBrowse } from "@/stores/browse";
 import { ProgramMark } from "./marks";
 
-/** Connects a project of another program with one in Quarry. */
+/** Connects a project of another program with one in the app. */
 export function Connect({ collection, ids }: { collection?: Collection; ids?: number[] }) {
   const [programs, setPrograms] = useState<Program[] | null>(null);
   const [chosen, setChosen] = useState<Program | null>(null);
@@ -63,7 +63,7 @@ export function Connect({ collection, ids }: { collection?: Collection; ids?: nu
       about={
         collection
           ? `Assets of ${collection.name} can then be imported into it. Connecting changes nothing in it.`
-          : "Quarry makes a project with the same name for its assets. Connecting changes nothing in it."
+          : "The app makes a project with the same name for its assets. Connecting changes nothing in it."
       }
       className="w-[min(640px,calc(100vw-32px))]"
       onClose={close}
@@ -151,7 +151,7 @@ export function Disconnect({ connection }: { connection: Connection }) {
         await renewConnections();
       }}
     >
-      The files that were imported stay in {connection.programName}. Quarry only forgets what it imported, and will not notice changes any more.
+      The files that were imported stay in {connection.programName}. This app only forgets what it imported, and will not notice changes any more.
     </Confirm>
   );
 }

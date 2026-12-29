@@ -4,7 +4,7 @@ How assets get into other programs. What A Real Engine offers is in [a-real-engi
 
 ## One module per program
 
-Each program is a module in `crates/quarry_integrations` that implements one trait. The core and the interface only know
+Each program is a module in `crates/asset_library_integrations` that implements one trait. The core and the interface only know
 the trait. A new program is a new module, one line in `all()`, and its sign in `src/features/programs/marks.tsx`.
 
 ```rust
@@ -40,13 +40,13 @@ files and the history for free.
 
 ## An import
 
-1. **Connect** a project of a program with a project in Quarry. Nothing is written into it.
+1. **Connect** a project of a program with a project in the app. Nothing is written into it.
 2. **Check**: each asset gets a plan. Findings have a level: *info* (is packed), *loss* (specular is dropped), *blocker*
    (needs Draco).
 3. **Show** findings, files and settings. The user confirms. The button says how many files are replaced.
 4. **Write**: everything goes to temporary names in the target folder first, then takes its places. If something fails or is
    stopped, the project is as before. Three files are made at a time.
-5. **Remember** size, time and hash of what was read and written, and add the asset to the project in Quarry.
+5. **Remember** size, time and hash of what was read and written, and add the asset to the project in the app.
 
 One asset that fails does not stop the others.
 
@@ -60,7 +60,7 @@ One asset that fails does not stop the others.
 | Changed | Changed | Changed on both sides | Left alone |
 | Any | Gone | Removed from the project | Imported |
 
-"Replace" and "Copy" are choices for one import at a time, and are never remembered. A file that Quarry did not write is
+"Replace" and "Copy" are choices for one import at a time, and are never remembered. A file that the app did not write is
 never replaced: a new one gets a number (`brick 2.png`).
 
 ### Normal maps
@@ -84,20 +84,20 @@ the materials that a Unity pack says, and writes GLB, FBX or BLEND. Without Blen
 | A Real Engine | Files in the project, see [a-real-engine.md](a-real-engine.md) | 0.6.0 |
 | Blender | A folder of `.blend` files, one per asset, made for the asset browser | 5.1 |
 | Unity | Files below `Assets`, and a script in the project that makes the materials | 6000.3, built-in and URP |
-| Unreal Engine | Unreal makes `.uasset` files in an empty project, Quarry copies them | 5.7 |
+| Unreal Engine | Unreal makes `.uasset` files in an empty project, the app copies them | 5.7 |
 | Cinema 4D, 3ds Max, SketchUp | Only "Open in" for one asset | Never, there was none to try |
 
 ### Blender
 
 Connect any folder. Each model, material and sky becomes a `.blend` with its pictures packed, marked as an asset, with the
-tags, the note and the picture from Quarry. Add the folder in Blender under Preferences, File Paths, Asset Libraries.
+tags, the note and the picture from the app. Add the folder in Blender under Preferences, File Paths, Asset Libraries.
 Single pictures go to `textures`, sounds to `sounds`.
 
 ### Unity
 
 - FBX, OBJ and DAE are copied, everything else becomes FBX through Blender.
-- Quarry cannot write materials that fit every pipeline. It writes `*.quarry.json` files and puts
-  `Assets/Quarry/Editor/QuarryImporter.cs` into the project, which the check announces. The script makes `.mat` files for the
+- The app cannot write materials that fit every pipeline. It writes `*.assetlibrary.json` files and puts
+  `Assets/AssetLibrary/Editor/AssetLibraryImporter.cs` into the project, which the check announces. The script makes `.mat` files for the
   built-in pipeline, URP or HDRP as soon as Unity has the focus. It never touches a material again until its description
   changes, and may be deleted. The way it handles HDRP was not tried.
 - One mask holds metal (red), occlusion (green) and smoothness (alpha), which all three pipelines read.
@@ -108,7 +108,7 @@ Single pictures go to `textures`, sounds to `sounds`.
 ### Unreal Engine
 
 - Only Unreal writes `.uasset` files. `unreal.py` runs in an empty project in a temporary folder and makes everything at the
-  place where it will be, `/Game/Quarry/<name>`. Then the files are copied, like "Migrate" does. The project itself is not
+  place where it will be, `/Game/AssetLibrary/<name>`. Then the files are copied, like "Migrate" does. The project itself is not
   opened, so it can be open in the editor.
 - The project has to belong to an installed version, 5.4 or newer. Assets of a newer version do not open in an older one.
 - The start of Unreal takes half a minute, whether for one asset or for a hundred.

@@ -9,7 +9,7 @@ Each fact says where it comes from:
 
 ## How another program can work with it
 
-| Way | State | Use for Quarry |
+| Way | State | Use for the app |
 | --- | --- | --- |
 | Files in the project folder | Documented: "Scripts, models, images and sounds are ordinary files … the editor notices" | The main way. Works with the editor closed |
 | MCP server `real_mcp --project <folder>` over standard input and output | Documented, for "any program that speaks the Model Context Protocol" | Only for testing. The editor notices new files by itself, so an import does not need it |
@@ -32,7 +32,7 @@ Each fact says where it comes from:
 
 ## Where files go
 
-The editor's own import sorts by kind. Quarry follows the same folders, with an optional subfolder. An asset is named
+The editor's own import sorts by kind. The app follows the same folders, with an optional subfolder. An asset is named
 by its path inside the project, such as `images/brick.png`, so **moving a file breaks what refers to it**.
 
 | Folder | Files |
@@ -43,8 +43,8 @@ by its path inside the project, such as `images/brick.png`, so **moving a file b
 | `sounds` | `.wav`, `.ogg`, `.mp3`, `.flac` |
 | `fonts`, `scripts`, `shaders` | `.ttf` `.otf`, `.lua` `.js` `.ts` `.cs`, `.wgsl` |
 
-The editor never replaces a file on import. It writes `name 2.png` instead. Quarry does the same unless the user
-picks "replace" for a file that Quarry itself imported.
+The editor never replaces a file on import. It writes `name 2.png` instead. The app does the same unless the user
+picks "replace" for a file that the app itself imported.
 
 ## Models
 
@@ -100,15 +100,15 @@ Colors in the file are linear, not sRGB.
 **There is no HDR import.** No `.hdr` or `.exr` is read. A scene's sky has a **Picture** field that takes an ordinary
 image, twice as wide as high (documented, landscape guide), and lights the scene from it. So an HDRI can be brought in as a
 tone-mapped PNG or JPEG, with a warning that the range of brightness is lost and the sun will light less strongly.
-Quarry puts the image into the project and says where it is. Choosing it as the sky stays with the user.
+The app puts the image into the project and says where it is. Choosing it as the sky stays with the user.
 
 ## Limits that shape the integration
 
-1. Quarry writes `images`, `models`, `materials` and `sounds`, and nothing else. It does not touch scenes, prefabs,
+1. The app writes `images`, `models`, `materials` and `sounds`, and nothing else. It does not touch scenes, prefabs,
    `project.ron` or the `.editor` folder.
-2. "Is this already in the project?" cannot be asked of the engine. Quarry keeps the hash of the source and of what it
+2. "Is this already in the project?" cannot be asked of the engine. The app keeps the hash of the source and of what it
    wrote in its own database.
-3. If the hash of the project's file differs from what Quarry wrote, somebody changed it. An update then has to ask.
+3. If the hash of the project's file differs from what the app wrote, somebody changed it. An update then has to ask.
 4. The engine is young and changes quickly. The integration checks the version and names the newest one that it was
    tested with.
 5. Linux has no installer key. There, the user points to the folder of the editor.
