@@ -6,6 +6,15 @@ search and filter all of it. Favorites, tags, notes, collections and projects ke
 Engine, Unity or Unreal, or a folder for Blender, and the app prepares models, materials, textures and skies and imports
 them into it. Your files stay where they are and are never changed.
 
+![The library: models, materials, skies and sounds as pictures, with the details of a chest on the right](docs/pictures/browse.webp)
+
+| | |
+| --- | --- |
+| ![A horse that walks, lit by a sky out of the library](docs/pictures/viewer.webp) | ![Cobblestones on a sphere](docs/pictures/material.webp) |
+| Look at models with their animations, in the light of your own skies | See a set of textures as the material that it makes |
+| ![The check before an import into A Real Engine](docs/pictures/import.webp) | ![A project in the light theme, with the tags, note and maps of a material](docs/pictures/light.webp) |
+| Before an import, read what will happen to each asset | Projects, tags and notes, also in a light theme |
+
 Phases 1 to 6 of 8 are done. What comes next is in [docs/roadmap.md](docs/roadmap.md).
 
 ## Run it
@@ -59,3 +68,6 @@ libraries. Without it, the data is in `%LOCALAPPDATA%\ch.sysout.arealassetlibrar
 
 [MIT](LICENSE). Icons are from Phosphor (MIT), the marks of the programs from Simple Icons (CC0). Names and logos of other
 programs belong to their owners. The libraries and fonts that the app uses have their own licenses.
+
+The models, sprites and sounds in the pictures are from [A Real Engine](https://github.com/sysoutch/A-Real-Engine) and its
+[free assets](https://github.com/sysoutch/A-Real-Engine-Assets).
