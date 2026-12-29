@@ -1,5 +1,13 @@
 A desktop library for 3D assets: find, preview, organize and import into A Real Engine, Blender, Unity and Unreal.
 
+## New in 0.1.1
+
+- The window opens at once, also with very large folders. 0.1.0 could hang at the start for minutes if a library had folders with hundreds of thousands of files.
+- Folders in which files are written all the time, such as those of your projects, are not scanned over and over any more.
+- Views, search and counts are faster in large libraries.
+
+To update, install it over 0.1.0. Your libraries stay as they are.
+
 ## Which file
 
 | System | File |
