@@ -21,7 +21,12 @@ them into it. Your files stay where they are and are never changed.
 
 Phases 1 to 6 of 8 are done. What comes next is in [docs/roadmap.md](docs/roadmap.md).
 
-## Run it
+## Get it
+
+[Download the newest release](https://github.com/sysoutch/A-Real-Asset-Library/releases/latest) for Windows 10 and 11, or for
+Linux as `.deb` or AppImage. The installer is not signed yet, so Windows may warn about an unknown publisher.
+
+## Build it
 
 You need Node 22 or newer, Rust 1.85 or newer, and
 
@@ -53,8 +58,9 @@ libraries. Without it, the data is in `%LOCALAPPDATA%\ch.sysout.arealassetlibrar
 `.github/workflows/release.yml` tests the app, builds it for Windows and Linux, installs and starts both, and puts them on
 GitHub. The version is in `Cargo.toml`, `package.json` and `src-tauri/tauri.conf.json`.
 
-- To look first: Actions, Release, Run workflow. That makes a draft that only the owner sees.
-- To publish: push a tag that names the version, such as `git tag v0.1.0` and `git push origin v0.1.0`.
+- To look first: Actions, Release, Run workflow. That makes a draft that only the owner sees. Publish it
+  on GitHub when it is right.
+- To publish at once: push a tag that names the version, such as `git tag v0.1.0` and `git push origin v0.1.0`.
 
 ## Keys
 

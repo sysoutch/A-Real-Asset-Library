@@ -4,7 +4,8 @@
 #   git tag v0.1.0
 #   git push origin v0.1.0
 # Started by hand instead (Actions, Release, Run workflow), it makes a draft that
-# only the owner sees, to look at before anything is public.
+# only the owner sees, to look at before anything is public. Publishing the draft on GitHub
+# makes the tag, and nothing is built again.
 name: Release
 
 on:
@@ -30,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      released: ${{ steps.released.outputs.released }}
     steps:
       - uses: actions/checkout@v7
       - name: All files name the same version, and so does the tag
@@ -47,10 +49,25 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Is it public already
+        id: released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
+        run: |
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [ "$draft" != false ]; then exit 0; fi
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "::error::$TAG is released already. Raise the version first."
+            exit 1
+          fi
+          echo "::notice::$TAG is public already, so there is nothing to build."
+          echo "released=true" >> "$GITHUB_OUTPUT"
 
   build:
     name: ${{ matrix.name }}
     needs: version
+    if: needs.version.outputs.released != 'true'
     runs-on: ${{ matrix.system }}
     strategy:
       fail-fast: false
