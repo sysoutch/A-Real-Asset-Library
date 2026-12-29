@@ -5,12 +5,14 @@ import { api, messageOf, type Asset, type Counts, type Filter, type Kind, type M
 export const RECENT_DAYS = 14;
 const recentStart = () => Date.now() - RECENT_DAYS * 86_400_000;
 
-export type View = "all" | "recent" | "copies" | "broken" | Kind;
+export type View = "all" | "favorites" | "recent" | "copies" | "broken" | Kind;
 
 export interface Scope {
   libraryId?: number;
   rootId?: number;
   folder?: string;
+  /** Instead of a library: a collection or a project. */
+  collectionId?: number;
 }
 
 export interface Filters {
@@ -22,15 +24,19 @@ export interface Filters {
   animated: boolean;
   rigged: boolean;
   minSize: number | null;
+  tags: number[];
+  untagged: boolean;
+  noted: boolean;
 }
 
 export const NO_FILTERS: Filters = {
   formats: [], minPixels: null, powerOfTwo: false, maps: [], triangles: null, animated: false, rigged: false, minSize: null,
+  tags: [], untagged: false, noted: false,
 };
 
 export const countFilters = (filters: Filters) =>
-  filters.formats.length + filters.maps.length +
-  [filters.minPixels, filters.powerOfTwo, filters.triangles, filters.animated, filters.rigged, filters.minSize].filter(Boolean).length;
+  filters.formats.length + filters.maps.length + filters.tags.length +
+  [filters.minPixels, filters.powerOfTwo, filters.triangles, filters.animated, filters.rigged, filters.minSize, filters.untagged, filters.noted].filter(Boolean).length;
 
 interface Browse {
   view: View;
@@ -44,8 +50,9 @@ interface Browse {
   ids: number[] | null;
   /** Formats in this view, for the filter. */
   formatCounts: Counts["formats"];
+  tagCounts: Counts["tags"];
   /** What each entry of the sidebar would show, with the search of now. */
-  counts: { kinds: Counts["kinds"]; all: number; recent: number; copies: number; broken: number } | null;
+  counts: { kinds: Counts["kinds"]; all: number; favorites: number; recent: number; copies: number; broken: number } | null;
   error: string | null;
 
   selected: Set<number>;
@@ -71,9 +78,9 @@ interface Browse {
 
 /** What counts in every view. */
 function withoutView({ scope, text, filters }: Browse): Filter {
-  const { animated, rigged, powerOfTwo, maps } = filters;
+  const { animated, rigged, powerOfTwo, maps, tags, untagged, noted } = filters;
   return {
-    ...scope, text, animated, rigged, powerOfTwo, maps,
+    ...scope, text, animated, rigged, powerOfTwo, maps, tags, untagged, noted,
     minPixels: filters.minPixels ?? undefined,
     triangles: filters.triangles ?? undefined,
     minSize: filters.minSize ?? undefined,
@@ -84,6 +91,7 @@ function filterOf(now: Browse): Filter {
   const filter = withoutView(now);
   filter.formats = now.filters.formats;
   if (now.view === "recent") filter.addedAfter = recentStart();
+  else if (now.view === "favorites") filter.favorites = true;
   else if (now.view === "broken") filter.broken = true;
   else if (now.view === "copies") filter.copies = true;
   else if (now.view !== "all") filter.kind = now.view;
@@ -113,6 +121,7 @@ export const useBrowse = create<Browse>()((set, get) => {
     ids: null,
     counts: null,
     formatCounts: [],
+    tagCounts: [],
     error: null,
     selected: new Set(),
     focused: null,
@@ -142,13 +151,14 @@ export const useBrowse = create<Browse>()((set, get) => {
       const filter = filterOf(now);
       const about = withoutView(now);
       try {
-        const [ids, view, all, broken, copies, recent] = await Promise.all([
+        const [ids, view, all, broken, copies, recent, favorites] = await Promise.all([
           api.assetIds(filter, now.sort, now.descending),
           api.assetCounts(filter),
           api.assetCounts(about),
           api.assetCounts({ ...about, broken: true }),
           api.assetCounts({ ...about, copies: true }),
           api.assetCounts({ ...about, addedAfter: recentStart() }),
+          api.assetCounts({ ...about, favorites: true }),
         ]);
         if (own !== question) return;
         const there = new Set(ids);
@@ -157,7 +167,8 @@ export const useBrowse = create<Browse>()((set, get) => {
           return {
             ids,
             formatCounts: view.formats,
-            counts: { kinds: all.kinds, all: sum(all), recent: sum(recent), copies: sum(copies), broken: sum(broken) },
+            tagCounts: view.tags,
+            counts: { kinds: all.kinds, all: sum(all), favorites: sum(favorites), recent: sum(recent), copies: sum(copies), broken: sum(broken) },
             error: null,
             selected,
             focused: now.focused !== null && there.has(now.focused) ? now.focused : null,

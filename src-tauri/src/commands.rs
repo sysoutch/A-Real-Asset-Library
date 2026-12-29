@@ -1,17 +1,21 @@
 //! What the window can ask for. Each command only passes on to the core.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 
 use quarry_core::assets::{Asset, Counts, Details, Filter, Sort};
+use quarry_core::collections::Collection;
+use quarry_core::export::{self, Exported};
 use quarry_core::formats::Kind;
 use quarry_core::libraries::Library;
 use quarry_core::scan::Problem;
 use quarry_core::maps::Map;
+use quarry_core::marks::{Marks, TagCount};
 use quarry_core::thumbs::Drawn;
 use quarry_core::unity::Dress;
-use quarry_core::{assets, copies, libraries, materials, measured, models, thumbs, Error, Result};
+use quarry_core::{assets, collections, copies, libraries, marks, materials, measured, models, thumbs, Error, Result};
 use serde::Serialize;
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::{Channel, InvokeBody, Request};
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
 
@@ -193,6 +197,130 @@ pub fn keep_model_picture(app: State<App>, request: Request<'_>) -> Result<()> {
     }
     drop(db);
     thumbs::keep_drawn(&app.folders.pictures(), &source, bytes)
+}
+
+#[tauri::command(async)]
+pub fn marks(app: State<App>, ids: Vec<i64>) -> Result<Marks> {
+    marks::of(&app.db(), &ids)
+}
+
+#[tauri::command(async)]
+pub fn set_favorite(app: State<App>, ids: Vec<i64>, on: bool) -> Result<()> {
+    marks::set_favorite(&app.db(), &ids, on)
+}
+
+#[tauri::command(async)]
+pub fn set_note(app: State<App>, id: i64, text: String) -> Result<()> {
+    marks::set_note(&app.db(), id, &text)
+}
+
+#[tauri::command(async)]
+pub fn tags(app: State<App>) -> Result<Vec<TagCount>> {
+    marks::tags(&app.db())
+}
+
+#[tauri::command(async)]
+pub fn add_tags(app: State<App>, ids: Vec<i64>, names: String) -> Result<()> {
+    marks::add_tags(&mut app.db(), &ids, &names)
+}
+
+#[tauri::command(async)]
+pub fn remove_tag(app: State<App>, ids: Vec<i64>, tag: i64) -> Result<()> {
+    marks::remove_tag(&mut app.db(), &ids, tag)
+}
+
+#[tauri::command(async)]
+pub fn rename_tag(app: State<App>, id: i64, name: String) -> Result<()> {
+    marks::rename_tag(&mut app.db(), id, &name)
+}
+
+#[tauri::command(async)]
+pub fn delete_tag(app: State<App>, id: i64) -> Result<()> {
+    marks::delete_tag(&app.db(), id)
+}
+
+#[tauri::command(async)]
+pub fn collections(app: State<App>) -> Result<Vec<Collection>> {
+    collections::all(&app.db())
+}
+
+#[tauri::command(async)]
+pub fn create_collection(app: State<App>, name: String, parent: Option<i64>, project: bool) -> Result<i64> {
+    collections::create(&app.db(), &name, parent, project)
+}
+
+#[tauri::command(async)]
+pub fn rename_collection(app: State<App>, id: i64, name: String) -> Result<()> {
+    collections::rename(&app.db(), id, &name)
+}
+
+#[tauri::command(async)]
+pub fn set_collection_note(app: State<App>, id: i64, text: String) -> Result<()> {
+    collections::set_note(&app.db(), id, &text)
+}
+
+#[tauri::command(async)]
+pub fn move_collection(app: State<App>, id: i64, parent: Option<i64>) -> Result<()> {
+    collections::move_to(&app.db(), id, parent)
+}
+
+#[tauri::command(async)]
+pub fn remove_collection(app: State<App>, id: i64) -> Result<()> {
+    collections::remove(&app.db(), id)
+}
+
+#[tauri::command(async)]
+pub fn add_to_collection(app: State<App>, id: i64, assets: Vec<i64>) -> Result<usize> {
+    collections::add(&app.db(), id, &assets)
+}
+
+#[tauri::command(async)]
+pub fn take_out_of_collection(app: State<App>, id: i64, assets: Vec<i64>, inside: bool) -> Result<()> {
+    collections::take_out(&app.db(), id, &assets, inside)
+}
+
+#[derive(Serialize)]
+pub struct Export {
+    files: usize,
+    bytes: u64,
+    missing: usize,
+}
+
+/// What an export would copy.
+#[tauri::command(async)]
+pub fn export_size(app: State<App>, ids: Vec<i64>) -> Result<Export> {
+    let plan = export::plan(&app.db(), &ids)?;
+    Ok(Export { files: plan.items.len(), bytes: plan.bytes(), missing: plan.missing.len() })
+}
+
+/// Copies assets into a new folder. Nothing comes back if the user stopped it.
+#[tauri::command(async)]
+pub fn export_assets(
+    app: State<App>,
+    ids: Vec<i64>,
+    target: PathBuf,
+    name: String,
+    on_progress: Channel<(u64, u64)>,
+) -> Result<Option<Exported>> {
+    app.stop_export.store(false, Ordering::Relaxed);
+    let plan = export::plan(&app.db(), &ids)?;
+    export::run(&plan, &target, &name, &mut |done, total| {
+        on_progress.send((done, total)).ok();
+        !app.stop_export.load(Ordering::Relaxed)
+    })
+}
+
+#[tauri::command(async)]
+pub fn stop_export(app: State<App>) {
+    app.stop_export.store(true, Ordering::Relaxed);
+}
+
+/// Opens a folder that an export made.
+#[tauri::command(async)]
+pub fn show_path(handle: AppHandle, path: PathBuf) -> Result<()> {
+    existing(&path)?;
+    let shown = handle.opener().reveal_item_in_dir(&path);
+    shown.map_err(|error| Error::file("show", &path, error))
 }
 
 #[tauri::command(async)]

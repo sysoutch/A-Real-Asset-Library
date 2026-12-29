@@ -5,6 +5,7 @@ import { chooseAndAdd, attempt, libraryFromFolders, pickFolders } from "@/lib/ac
 import type { Kind } from "@/lib/api";
 import { colorOf, KIND_INFO } from "@/lib/kinds";
 import { hasFilters, useBrowse } from "@/stores/browse";
+import { useCollections } from "@/stores/collections";
 import { useLibraries } from "@/stores/libraries";
 
 /** Layers of stone, wide ones above. */
@@ -54,6 +55,7 @@ export function Empty({ first }: { first: boolean }) {
   const text = useBrowse((now) => now.text);
   const error = useBrowse((now) => now.error);
   const filtered = useBrowse(hasFilters);
+  const collection = useCollections((now) => now.collections?.find((one) => one.id === scope.collectionId));
   const libraries = useLibraries((now) => now.libraries);
   const scanning = useLibraries((now) => now.scan.current !== null);
   if (first) return <Welcome />;
@@ -70,7 +72,17 @@ export function Empty({ first }: { first: boolean }) {
         title={text ? `Nothing found for “${text}”` : "Nothing fits these filters"}
         action={<Button onClick={() => useBrowse.getState().clearFilters()}>Clear search and filters</Button>}
       >
-        {text ? "Try fewer or shorter words. Every word has to be in the name, the folder or the format." : "Take one away to see more."}
+        {text ? "Try fewer or shorter words. Every word has to be in the name, the folder, the format, a tag or the note." : "Take one away to see more."}
+      </Page>
+    );
+  }
+  if (collection && (view === "all" || collection.assets === 0)) {
+    return (
+      <Page
+        title={`Nothing in ${collection.name} yet`}
+        action={<Button onClick={() => { useBrowse.getState().enter({}); useBrowse.getState().show("all"); }}>Show all assets</Button>}
+      >
+        Drag assets onto it in the sidebar, or right-click them and choose “Collections”. The files stay where they are.
       </Page>
     );
   }
@@ -82,6 +94,7 @@ export function Empty({ first }: { first: boolean }) {
     );
   }
   if (view === "broken") return <Page title="Everything is in place">No asset is missing or damaged, and none needs a file that is missing.</Page>;
+  if (view === "favorites") return <Page title="No favorites here">Point at an asset and click its star, or select assets and press F.</Page>;
   if (view === "copies") return <Page title="No duplicates">Files with the same content show up here, also if their names differ.</Page>;
   if (view === "recent") return <Page title="Nothing new">What you add shows up here for two weeks.</Page>;
   const library = libraries?.find((library) => library.id === scope.libraryId);

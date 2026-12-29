@@ -1,5 +1,5 @@
 /** Everything that the interface can ask the backend for. See src-tauri/src/commands.rs. */
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 export const KINDS = [
@@ -31,6 +31,44 @@ export interface Filter {
   maps?: MapKind[];
   minSize?: number;
   powerOfTwo?: boolean;
+  /** With all collections inside of it. */
+  collectionId?: number;
+  favorites?: boolean;
+  tags?: number[];
+  untagged?: boolean;
+  noted?: boolean;
+}
+
+export interface TagCount {
+  id: number;
+  name: string;
+  count: number;
+}
+
+/** What the user added to some assets. */
+export interface Marks {
+  favorites: number;
+  tags: TagCount[];
+  /** Id, and how many of the assets are in it. */
+  collections: [number, number][];
+  /** Only for one asset alone. */
+  note: string;
+}
+
+export interface Collection {
+  id: number;
+  parentId: number | null;
+  name: string;
+  isProject: boolean;
+  note: string;
+  assets: number;
+}
+
+export interface Exported {
+  folder: string;
+  files: number;
+  bytes: number;
+  missing: string[];
 }
 
 export interface Root {
@@ -79,6 +117,7 @@ export interface Asset {
   picture: boolean;
   /** The viewer can open it, and makes its picture too. */
   solid: boolean;
+  favorite: boolean;
 }
 
 export interface AssetFile {
@@ -160,6 +199,7 @@ export interface Measured {
 export interface Counts {
   kinds: Partial<Record<Kind, number>>;
   formats: { id: string; label: string; count: number }[];
+  tags: TagCount[];
 }
 
 export interface Problem {
@@ -233,6 +273,36 @@ export const api = {
         ...(measured ? { measured: JSON.stringify(measured) } : {}),
       },
     }),
+  marks: (ids: number[]) => invoke<Marks>("marks", { ids }),
+  setFavorite: (ids: number[], on: boolean) => invoke<void>("set_favorite", { ids, on }),
+  setNote: (id: number, text: string) => invoke<void>("set_note", { id, text }),
+  tags: () => invoke<TagCount[]>("tags"),
+  /** Several names are separated by commas. */
+  addTags: (ids: number[], names: string) => invoke<void>("add_tags", { ids, names }),
+  removeTag: (ids: number[], tag: number) => invoke<void>("remove_tag", { ids, tag }),
+  renameTag: (id: number, name: string) => invoke<void>("rename_tag", { id, name }),
+  deleteTag: (id: number) => invoke<void>("delete_tag", { id }),
+  collections: () => invoke<Collection[]>("collections"),
+  createCollection: (name: string, parent: number | null, project: boolean) =>
+    invoke<number>("create_collection", { name, parent, project }),
+  renameCollection: (id: number, name: string) => invoke<void>("rename_collection", { id, name }),
+  setCollectionNote: (id: number, text: string) => invoke<void>("set_collection_note", { id, text }),
+  moveCollection: (id: number, parent: number | null) => invoke<void>("move_collection", { id, parent }),
+  removeCollection: (id: number) => invoke<void>("remove_collection", { id }),
+  /** Says how many were new to it. */
+  addToCollection: (id: number, assets: number[]) => invoke<number>("add_to_collection", { id, assets }),
+  /** `inside` also takes them out of the collections inside of it. */
+  takeOutOfCollection: (id: number, assets: number[], inside: boolean) =>
+    invoke<void>("take_out_of_collection", { id, assets, inside }),
+  exportSize: (ids: number[]) => invoke<{ files: number; bytes: number; missing: number }>("export_size", { ids }),
+  /** `null` if it was stopped. */
+  exportAssets: (ids: number[], target: string, name: string, then: (done: number, total: number) => void) => {
+    const onProgress = new Channel<[number, number]>();
+    onProgress.onmessage = ([done, total]) => then(done, total);
+    return invoke<Exported | null>("export_assets", { ids, target, name, onProgress });
+  },
+  stopExport: () => invoke<void>("stop_export"),
+  showPath: (path: string) => invoke<void>("show_path", { path }),
   startScan: (ids: number[], everything: boolean) => invoke<void>("start_scan", { ids, everything }),
   stopScans: () => invoke<void>("stop_scans"),
   scanStatus: () => invoke<ScanStatus>("scan_status"),

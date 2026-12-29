@@ -1,5 +1,6 @@
-import { ClockCounterClockwise, CopySimple, SquaresFour, WarningDiamond, type Icon } from "@phosphor-icons/react";
+import { ClockCounterClockwise, CopySimple, SquaresFour, Star, WarningDiamond, type Icon } from "@phosphor-icons/react";
 import { Tooltip } from "@/components/ui/tooltip";
+import { DROP_FAVORITES, useDrag } from "@/features/browser/drag";
 import { Resizer } from "@/features/shell/resizer";
 import { KINDS } from "@/lib/api";
 import { formatCount } from "@/lib/format";
@@ -7,6 +8,7 @@ import { colorOf, KIND_INFO } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 import { useBrowse, type View } from "@/stores/browse";
 import { isSidebarOpen, SIDEBAR, useLayout } from "@/stores/layout";
+import { CollectionList } from "./collection-list";
 import { LibraryList } from "./library-list";
 import { ScanBar } from "./scan-bar";
 
@@ -19,6 +21,7 @@ interface Entry {
 
 export const VIEWS: Entry[] = [
   { view: "all", label: "All assets", icon: SquaresFour },
+  { view: "favorites", label: "Favorites", icon: Star },
   ...KINDS.map((kind) => ({
     view: kind,
     label: KIND_INFO[kind].many,
@@ -34,12 +37,15 @@ function ViewEntry({ view, label, icon: Sign, color, open }: Entry & { open: boo
   const active = useBrowse((now) => now.view === view);
   const count = useBrowse((now) => {
     if (!now.counts) return null;
-    if (view === "all" || view === "recent" || view === "copies" || view === "broken") return now.counts[view];
+    if (view === "all" || view === "favorites" || view === "recent" || view === "copies" || view === "broken") return now.counts[view];
     return now.counts.kinds[view] ?? 0;
   });
+  const drop = view === "favorites" ? DROP_FAVORITES : undefined;
+  const over = useDrag((now) => drop !== undefined && now.drag?.over === drop);
   const button = (
     <button
       type="button"
+      data-drop={drop}
       aria-current={active ? "page" : undefined}
       aria-label={label}
       onClick={() => useBrowse.getState().show(view)}
@@ -47,6 +53,7 @@ function ViewEntry({ view, label, icon: Sign, color, open }: Entry & { open: boo
         "flex h-7 w-full items-center gap-2.5 rounded-md px-2 text-left -outline-offset-2 transition-colors duration-75",
         active ? "bg-active text-ink" : "text-ink-2 hover:bg-hover hover:text-ink",
         !open && "justify-center",
+        over && "bg-active text-ink shadow-[inset_0_0_0_2px_var(--chalk)]",
       )}
     >
       <Sign size={16} weight={active ? "fill" : "regular"} style={{ color }} className="shrink-0" />
@@ -74,14 +81,15 @@ export function Sidebar() {
       style={{ width: open ? width : SIDEBAR.rail }}
       className="relative flex shrink-0 flex-col bg-panel"
     >
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable] pt-1 pb-3 pl-2">
+      <div data-drop-scroll className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable] pt-1 pb-3 pl-2">
         <nav aria-label="Categories" className={cn("flex flex-col gap-px", !open && "-mr-1")}>
           {VIEWS.map((entry, index) => (
-            <div key={entry.view} className={cn((index === 1 || entry.view === "recent") && "mt-2")}>
+            <div key={entry.view} className={cn((index === 2 || entry.view === "recent") && "mt-2")}>
               <ViewEntry {...entry} open={open} />
             </div>
           ))}
         </nav>
+        <CollectionList open={open} />
         <LibraryList open={open} />
       </div>
       <ScanBar open={open} />

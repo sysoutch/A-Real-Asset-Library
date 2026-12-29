@@ -2,9 +2,10 @@
 
 A desktop app for people who work with 3D assets. It finds the models, textures, HDRIs, sounds and scenes in your
 folders, puts the textures of a material together, says what is inside of models, finds duplicates, and lets you browse,
-search and filter all of it. Your files stay where they are and are never changed.
+search and filter all of it. Favorites, tags, notes, collections and projects keep it in order. Your files stay where they
+are and are never changed.
 
-Phases 1 to 3 of 8 are done. What comes next is in [docs/roadmap.md](docs/roadmap.md).
+Phases 1 to 4 of 8 are done. What comes next is in [docs/roadmap.md](docs/roadmap.md).
 
 ## Run it
 
@@ -19,7 +20,7 @@ npm run tauri build    # the app and its installer, in target/release/bundle/nsi
 ## Test it
 
 ```sh
-cargo test             # scanning, grouping, materials, models, duplicates, search
+cargo test             # scanning, grouping, materials, models, duplicates, search, tags, collections
 npm test               # formatting, folder trees, camera of the viewer
 npm run typecheck
 ```
@@ -36,6 +37,7 @@ libraries. Without it, the data is in `%LOCALAPPDATA%\ch.sysout.quarry`.
 | Ctrl A, Esc | Select all, select nothing |
 | Space, Enter | Look at a picture, model or material large; Enter opens other files in their program |
 | In the viewer: F, W, G, B | Show all of it, wireframe, grid, skeleton |
+| F, T | Favorite, tags of what is selected |
 | Ctrl C | Copy the paths |
 | F5 | Scan all folders |
 | Ctrl B, Ctrl I, Ctrl , | Sidebar, details, settings |

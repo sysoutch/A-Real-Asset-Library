@@ -10,6 +10,7 @@ import type { SortBy } from "@/lib/api";
 import { formatCount, lastPart } from "@/lib/format";
 import { hasFilters, useBrowse, type Scope } from "@/stores/browse";
 import { TILE, useLayout } from "@/stores/layout";
+import { useCollections, wayTo } from "@/stores/collections";
 import { findRoot, useLibraries } from "@/stores/libraries";
 import { Filters } from "./filters";
 
@@ -30,11 +31,14 @@ const COPIES = { sort: "copies" as const, label: "Copies together", descending: 
 function Place() {
   const scope = useBrowse((now) => now.scope);
   const libraries = useLibraries((now) => now.libraries);
+  const collections = useCollections((now) => now.collections);
   const library = libraries?.find((library) => library.id === scope.libraryId);
-  if (!library) return null;
-  const parts: { label: string; scope: Scope }[] = [{ label: library.name, scope: { libraryId: library.id } }];
+  const way = wayTo(collections ?? [], scope.collectionId);
+  const parts: { label: string; scope: Scope }[] = way.map(({ id, name }) => ({ label: name, scope: { collectionId: id } }));
+  if (library) parts.push({ label: library.name, scope: { libraryId: library.id } });
+  if (parts.length === 0) return null;
   const root = findRoot(libraries, scope.rootId);
-  if (root) {
+  if (library && root) {
     const at = { libraryId: library.id, rootId: root.id };
     parts.push({ label: lastPart(root.path), scope: at });
     const names = scope.folder?.split("/") ?? [];
@@ -56,8 +60,8 @@ function Place() {
           </button>
         </span>
       ))}
-      <Tooltip text="Leave this library">
-        <button type="button" aria-label="Show all libraries" onClick={() => useBrowse.getState().enter({})} className="ml-1 flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-hover hover:text-ink">
+      <Tooltip text={library ? "Leave this library" : way.at(-1)?.isProject ? "Leave this project" : "Leave this collection"}>
+        <button type="button" aria-label="Show everything" onClick={() => useBrowse.getState().enter({})} className="ml-1 flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-hover hover:text-ink">
           <X size={11} />
         </button>
       </Tooltip>

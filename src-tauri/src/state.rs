@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use quarry_core::unity::Index;
@@ -23,6 +24,7 @@ pub struct App {
     pub folders: Folders,
     pub scanner: Arc<Scanner>,
     pub workers: Workers,
+    pub stop_export: AtomicBool,
     db: Mutex<Connection>,
     watcher: Mutex<Watcher>,
     /// What Unity packs say about their models, per root. Built when first needed.
@@ -38,6 +40,7 @@ impl App {
         let app = Self {
             workers: Workers::start(folders.clone()),
             folders,
+            stop_export: AtomicBool::new(false),
             db: Mutex::new(db),
             watcher: Mutex::new(Watcher::new(move |root| on_change.add(root, false))),
             scanner,

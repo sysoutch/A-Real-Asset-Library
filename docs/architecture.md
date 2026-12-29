@@ -41,6 +41,9 @@ crates/quarry_core/        the core
   src/scan/                walking, comparing, storing, grouping
   src/libraries.rs         libraries and their folders
   src/assets.rs            lists, search, counts, details
+  src/marks.rs             favorites, tags, notes
+  src/collections.rs       collections and projects
+  src/export.rs            copying assets into a new folder
   src/thumbs.rs            pictures from pictures, with a cache
   src/psd.rs               the flat picture in Photoshop files
   src/locate.rs            which file a model means
@@ -52,7 +55,7 @@ crates/quarry_integrations/   phase 5
 src-tauri/                 the app
 src/                       the interface
   components/ui/           shadcn/ui parts, in Quarry's own look
-  features/                sidebar, browser, inspector, libraries, settings, viewer
+  features/                sidebar, browser, inspector, organize, dialogs, viewer
   viewer/                  three.js: opening, light, camera, materials, stills
   stores/  lib/
 docs/
@@ -73,6 +76,9 @@ A **library** has a name and any number of **folders**. A scan works on one fold
    it is marked offline and nothing else changes.
 6. **Group** files into assets, and renew the search index.
 
+A file that was moved or renamed inside of its folder is recognized by its size and time of change, so its asset keeps
+tags, notes and collections. If several files fit, it counts as a new one.
+
 Scans run one after the other in a thread of their own, report progress ten times a second and can be stopped. Folders are
 watched while the app runs, and a change starts the same scan two seconds after it got quiet.
 
@@ -84,7 +90,8 @@ together when one names the other. An asset is recognized again by its primary f
 Textures that no model needs can make a **material**. `maps.rs` reads from a name what a texture is for, and
 what is left of the name is the name of the material: `Bark_1_Normal.png` and `Bark_1_AO.png` are "Bark_1". Two pictures
 are only a material if at least one of them makes no sense alone, so a sprite with its mask stays two textures. What
-the user says goes before names. The base color is the primary file. If it changes, the material keeps its id.
+the user says goes before names. The base color is the primary file. If it changes, the material keeps its id. Textures that become a material hand their
+tags, notes and collections over to it.
 
 ### Duplicates
 
@@ -99,6 +106,9 @@ all of its maps are.
 - The grid is virtual: only visible tiles exist.
 - Pictures come through a protocol of their own (`thumb://`), made on demand, cached on disk, with a limit on how many are
   made at once.
+
+- Assets are dragged onto collections by following the pointer (`browser/drag.tsx`). On Windows a webview either takes
+  files from outside or has the dragging of the browser, and the first one is needed for adding folders.
 
 ## Viewer
 
@@ -130,7 +140,7 @@ A `Embedder` trait (text or picture → vector) with a local model behind it, of
 | --- | --- | --- |
 | Shell | Tauri 2 | Uses WebView2 on Windows. Version 3 is in alpha and not used |
 | Database | SQLite, bundled, WAL | One writer at a time, so writes are short |
-| Search | FTS5 with prefixes | Finds beginnings of words in names, folders and formats, and any part of a name. `BrickWall_02` is split into its words first |
+| Search | FTS5 with prefixes | Finds beginnings of words in names, folders and formats, and any part of a name, a tag or a note. `BrickWall_02` is split into its words first |
 | Pictures | `image` crate | Of PSD the flat picture with 8 or 16 bits. No SVG, KTX2, HEIC. No DDS with BC7. They are listed without a picture |
 | Watching | `notify` | Network drives often do not report changes. Rescan works everywhere |
 | USD, BLEND, FBX | FBX is counted, of BLEND the version and the picture inside are read, USD is measured by the viewer | No open Rust reader is complete. BLEND files cannot be turned around in the viewer, that needs an installed Blender |
@@ -139,5 +149,6 @@ A `Embedder` trait (text or picture → vector) with a local model behind it, of
 ## Safety
 
 - Quarry never writes to, moves or deletes the user's files. Removing a library removes the index only.
+- "Copy to a folder" always makes a new folder. If it is stopped or fails, only what it wrote itself is removed.
 - Later steps that write (import, conversion) write new files and ask before replacing one.
 - Nothing is sent anywhere. There is no account and no telemetry.

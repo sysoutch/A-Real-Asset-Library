@@ -11,24 +11,24 @@ import { useBrowse } from "@/stores/browse";
 import { useDialogs } from "@/stores/dialogs";
 import { useLibraries } from "@/stores/libraries";
 
-const close = () => useDialogs.getState().close();
+export const close = () => useDialogs.getState().close();
 
-function NameField({ value, error, onChange }: { value: string; error: string | null; onChange: (name: string) => void }) {
+export function NameField({ value, error, placeholder = "Environment kit", onChange }: { value: string; error: string | null; placeholder?: string; onChange: (name: string) => void }) {
   return (
     <div>
-      <label htmlFor="library-name" className="mb-1.5 block font-medium">Name</label>
+      <label htmlFor="name" className="mb-1.5 block font-medium">Name</label>
       <Input
-        id="library-name"
+        id="name"
         autoFocus
         value={value}
         maxLength={80}
-        placeholder="Environment kit"
+        placeholder={placeholder}
         aria-invalid={error !== null}
-        aria-describedby="library-name-error"
+        aria-describedby="name-error"
         onFocus={(event) => event.target.select()}
         onChange={(event) => onChange(event.target.value)}
       />
-      <p id="library-name-error" role="alert" className="mt-1.5 min-h-[18px] text-danger">{error}</p>
+      <p id="name-error" role="alert" className="mt-1.5 min-h-[18px] text-danger">{error}</p>
     </div>
   );
 }
@@ -129,7 +129,7 @@ export function RenameLibrary({ library }: { library: Library }) {
   );
 }
 
-function Confirm({ title, action, children, onYes }: { title: string; action: string; children: ReactNode; onYes: () => Promise<unknown> }) {
+export function Confirm({ title, action, children, onYes }: { title: string; action: string; children: ReactNode; onYes: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
   return (
     <Dialog
@@ -174,7 +174,7 @@ export function RemoveLibrary({ library }: { library: Library }) {
         await leave({ libraryId: library.id });
       }}
     >
-      Quarry forgets this library and the categories that you set in it. No file on your disk is touched.
+      Quarry forgets this library with the tags, notes and categories that you gave its assets. No file on your disk is touched.
     </Confirm>
   );
 }
@@ -189,8 +189,8 @@ export function RemoveFolder({ root }: { root: Root }) {
         await leave({ rootId: root.id });
       }}
     >
-      Quarry forgets {countOf(root.assets, "asset")} and the categories that you set for them. The folder and its files
-      stay on your disk.
+      Quarry forgets {countOf(root.assets, "asset")} with their tags, notes and categories. The folder and its files stay on
+      your disk.
     </Confirm>
   );
 }
@@ -206,8 +206,8 @@ export function ForgetMissing({ root }: { root: Root }) {
         await renewAll();
       }}
     >
-      Their files are not in {root.path} any more. If they come back later, they are new to Quarry, without the
-      categories that you set.
+      Their files are not in {root.path} any more. If they come back later, they are new to Quarry, without their
+      tags, notes and categories.
     </Confirm>
   );
 }

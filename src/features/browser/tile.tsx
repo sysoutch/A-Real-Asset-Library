@@ -1,4 +1,4 @@
-import { LinkBreak, Warning } from "@phosphor-icons/react";
+import { LinkBreak, Star, Warning } from "@phosphor-icons/react";
 import { memo } from "react";
 import { Picture } from "@/components/picture";
 import type { Asset } from "@/lib/api";
@@ -21,6 +21,20 @@ function Sign({ asset }: { asset: Asset }) {
   if (asset.lostRefs > 0) return <Warning size={14} weight="fill" className="shrink-0 text-warn" aria-label="Needs files that are missing" />;
   if (asset.faulty) return <Warning size={14} weight="fill" className="shrink-0 text-warn" aria-label="Damaged or wrongly named" />;
   return null;
+}
+
+/** The list works with keys, F for this one, so it is only for the mouse. */
+function Favorite({ on, className }: { on: boolean; className?: string }) {
+  return (
+    <span
+      data-star
+      aria-hidden
+      title={on ? "Remove from favorites (F)" : "Add to favorites (F)"}
+      className={cn("flex size-6 items-center justify-center rounded-md", !on && "opacity-0 group-hover:opacity-100", className)}
+    >
+      <Star size={14} weight={on ? "fill" : "bold"} />
+    </span>
+  );
 }
 
 export const Tile = memo(function Tile({ asset, id, selected, focused, size }: CellProps & { size: number }) {
@@ -50,6 +64,7 @@ export const Tile = memo(function Tile({ asset, id, selected, focused, size }: C
         )}
       >
         <Picture asset={asset} side={320} icon={Math.round(Math.min(size * 0.34, 72))} />
+        <Favorite on={asset.favorite} className="absolute top-1.5 right-1.5 z-10 bg-black/55 text-white hover:bg-black/75" />
       </div>
       <div className="px-0.5 pt-1.5" style={{ height: CAPTION }}>
         <div className="flex items-center gap-1.5">
@@ -89,7 +104,7 @@ export const Line = memo(function Line({ asset, id, selected, focused }: CellPro
       style={{ height: LIST_ROW - 2 }}
       className={cn(
         LIST_COLUMNS,
-        "rounded-md text-ink-2",
+        "group rounded-md text-ink-2",
         selected ? "bg-active text-ink" : "hover:bg-panel",
         focused && "shadow-[inset_0_0_0_1px_var(--ink-3)]",
       )}
@@ -100,6 +115,7 @@ export const Line = memo(function Line({ asset, id, selected, focused }: CellPro
       <div className="flex min-w-0 items-center gap-2">
         <span title={asset.name} className="truncate font-medium text-ink">{asset.name}</span>
         <Sign asset={asset} />
+        <Favorite on={asset.favorite} className="-my-1 ml-auto shrink-0 text-ink-2 hover:text-ink" />
       </div>
       <span title={asset.folder} className="data hidden truncate text-ink-3 @xl:block">{asset.folder}</span>
       <span className="flex items-center gap-1.5 truncate">

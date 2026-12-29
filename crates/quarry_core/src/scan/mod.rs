@@ -89,6 +89,7 @@ impl Summary {
 
 struct Known {
     id: i64,
+    format: String,
     size: i64,
     modified: i64,
     missing: bool,
@@ -169,6 +170,14 @@ pub fn scan(
             old => to_read.push((file, old.map(|old| old.id))),
         }
     }
+    let is_unread = |path: &str| {
+        unread.iter().any(|folder| {
+            folder.is_empty()
+                || path == folder
+                || path.strip_prefix(folder.as_str()).is_some_and(|rest| rest.starts_with('/'))
+        })
+    };
+    follow_moves(db, &mut known, &mut to_read, &is_unread)?;
 
     before.retain(|problem| same_as_before.contains(&problem.path));
     problems.append(&mut before);
@@ -181,13 +190,6 @@ pub fn scan(
         summary.outcome = Outcome::Stopped;
     }
 
-    let is_unread = |path: &str| {
-        unread.iter().any(|folder| {
-            folder.is_empty()
-                || path == folder
-                || path.strip_prefix(folder.as_str()).is_some_and(|rest| rest.starts_with('/'))
-        })
-    };
     let gone: Vec<i64> = known
         .iter()
         .filter(|(path, old)| !old.missing && !is_unread(path))
@@ -227,7 +229,7 @@ pub fn scan(
 
 fn read_known(db: &Connection, root_id: i64) -> Result<HashMap<String, Known>> {
     let mut all = db.prepare(
-        "SELECT path, id, size, modified, missing, content IN ('unreadable', 'cloud') OR reader < ?2
+        "SELECT path, id, size, modified, missing, content IN ('unreadable', 'cloud') OR reader < ?2, format
          FROM files WHERE root_id = ?1",
     )?;
     let rows = all.query_map([root_id, READER], |row| {
@@ -237,10 +239,52 @@ fn read_known(db: &Connection, root_id: i64) -> Result<HashMap<String, Known>> {
             modified: row.get(3)?,
             missing: row.get(4)?,
             retry: row.get(5)?,
+            format: row.get(6)?,
         };
         Ok((row.get(0)?, known))
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Files that were moved or renamed stay the same ones, with all that the user said
+/// about their assets. The system keeps the time of the last change when it moves a
+/// file, so size and time tell which one it was. If several fit, nobody guesses.
+fn follow_moves(
+    db: &mut Connection,
+    known: &mut HashMap<String, Known>,
+    to_read: &mut [(Found, Option<i64>)],
+    is_unread: &dyn Fn(&str) -> bool,
+) -> Result<()> {
+    let name = |path: &str| path.rsplit('/').next().unwrap_or(path).to_lowercase();
+    let step = db.transaction()?;
+    // Without a reader they count as not read yet, in case this scan is stopped.
+    // Folders are moved more often than files get a new name, so the name counts first.
+    for with_name in [true, false] {
+        let key = |path: &str, size: i64, modified: i64, format: &str| {
+            (size, modified, format.to_string(), if with_name { name(path) } else { String::new() })
+        };
+        let mut old: HashMap<_, Vec<String>> = HashMap::new();
+        for (path, file) in known.iter().filter(|(path, file)| file.size > 0 && !is_unread(path)) {
+            old.entry(key(path, file.size, file.modified, &file.format)).or_default().push(path.clone());
+        }
+        let mut new: HashMap<_, Vec<usize>> = HashMap::new();
+        for (index, (file, id)) in to_read.iter().enumerate() {
+            if id.is_none() {
+                new.entry(key(&file.path, file.size, file.modified, file.format.id)).or_default().push(index);
+            }
+        }
+        for (key, places) in new {
+            let ([index], Some([before])) = (places.as_slice(), old.get(&key).map(Vec::as_slice)) else {
+                continue;
+            };
+            let Some(file) = known.remove(before) else { continue };
+            let (found, id) = &mut to_read[*index];
+            step.execute("UPDATE files SET path = ?2, reader = 0 WHERE id = ?1", params![file.id, found.path])?;
+            *id = Some(file.id);
+        }
+    }
+    step.commit()?;
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]

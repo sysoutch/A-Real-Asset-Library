@@ -45,7 +45,7 @@ function Search() {
         ref={field}
         id="search"
         value={typed}
-        placeholder="Search names, folders and formats"
+        placeholder="Search names, folders, tags and notes"
         aria-label="Search"
         spellCheck={false}
         autoComplete="off"

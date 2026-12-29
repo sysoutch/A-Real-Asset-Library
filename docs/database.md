@@ -4,7 +4,7 @@ SQLite with WAL, foreign keys on. `PRAGMA user_version` is the schema version. E
 `crates/quarry_core/migrations`. A table arrives with the phase that uses it, so there are no empty tables that pretend
 to be features. The whole plan is here so that later parts fit.
 
-## Now (version 3)
+## Now (version 4)
 
 | Table | What it holds |
 | --- | --- |
@@ -21,6 +21,10 @@ to be features. The whole plan is here so that later parts fit.
 | `measured` | What the viewer found out about a model, for the time of change it had. Fills what `models` leaves empty, also after the next scan |
 | `texture_maps` | The textures of a material and what each is for. A packed one has one entry, its channels are in `maps.rs` |
 | `map_choices` | What the user said about a texture: which material it belongs to, and as what |
+| `favorites`, `notes` | One row for each asset that has it |
+| `tags`, `asset_tags` | Names, and which assets have them. A tag goes with its last asset |
+| `collections` | A tree with names and notes. A project is a collection at the top with `is_project` |
+| `collection_assets` | What is directly in a collection. Lists also show what is in those inside |
 
 `files.sample` and `files.hash` are for duplicates. They are only filled for files that share their size, and then their
 sample, with another. `files.reader` says which version of the reader looked at a file, so that a new version reads it again.
@@ -33,7 +37,6 @@ never overwrites the user's choice.
 
 | Phase | Tables |
 | --- | --- |
-| 4 | `tags`, `asset_tags`, `collections` (with parent and project), `collection_assets`, `favorites`, `notes` |
 | 5 | `engine_installations`, `engine_projects`, `project_assets` (asset, project, target path, source hash, written hash, options), `import_jobs`, `import_history`, `compatibility` (asset, integration, version, findings) |
 | 7 | `embeddings` (asset, model, kind, vector) |
 

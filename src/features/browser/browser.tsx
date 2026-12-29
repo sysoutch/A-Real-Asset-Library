@@ -2,13 +2,14 @@ import { ArrowDown, ArrowUp } from "@phosphor-icons/react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { RightClickMenu } from "@/components/ui/menu";
-import { copyPaths, openAsset } from "@/lib/actions";
+import { copyPaths, openAsset, toggleFavorites } from "@/lib/actions";
 import type { SortBy } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useBrowse, useRows } from "@/stores/browse";
 import { useDialogs } from "@/stores/dialogs";
 import { useLayout } from "@/stores/layout";
 import { useLibraries } from "@/stores/libraries";
+import { beginDrag } from "./drag";
 import { AssetMenu } from "./asset-menu";
 import { Empty } from "./empty";
 import { CAPTION, Line, LIST_COLUMNS, LIST_ROW, Tile } from "./tile";
@@ -117,6 +118,10 @@ function Assets({ ids }: { ids: number[] }) {
       selectAll();
     } else if (event.ctrlKey && event.key.toLowerCase() === "c") {
       if (selected.size > 0) void copyPaths([...selected]);
+    } else if (!event.ctrlKey && event.key.toLowerCase() === "f") {
+      if (selected.size > 0) toggleFavorites([...selected]);
+    } else if (!event.ctrlKey && event.key.toLowerCase() === "t") {
+      if (selected.size > 0) useDialogs.getState().open({ name: "tags", ids: [...selected] });
     } else if (event.key === "Escape") {
       selectNone();
     } else if ((event.key === "Enter" || event.key === " ") && focused !== null) {
@@ -164,14 +169,20 @@ function Assets({ ids }: { ids: number[] }) {
             aria-activedescendant={focused !== null ? `asset-${focused}` : undefined}
             tabIndex={0}
             onKeyDown={onKey}
+            onPointerDown={(event) => {
+              const id = idAt(event);
+              if (id !== null && event.button === 0) beginDrag(id, event);
+            }}
             onClick={(event) => {
               const id = idAt(event);
+              if (id !== null && (event.target as HTMLElement).closest("[data-star]")) return toggleFavorites([id]);
               const { select, selectNone } = useBrowse.getState();
               if (id === null) selectNone();
               else select(id, event.shiftKey ? "range" : event.ctrlKey ? "toggle" : "one");
             }}
             onDoubleClick={(event) => {
               const asset = rows.get(idAt(event) ?? -1);
+              if ((event.target as HTMLElement).closest("[data-star]")) return;
               if (asset && !event.ctrlKey && !event.shiftKey) openAsset(asset);
             }}
             onContextMenu={(event) => {

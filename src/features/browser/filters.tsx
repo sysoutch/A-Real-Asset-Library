@@ -5,6 +5,7 @@ import { Popover } from "@/components/ui/popover";
 import { formatCount } from "@/lib/format";
 import { FILTER_MAPS } from "@/lib/maps";
 import { cn } from "@/lib/utils";
+import { useDialogs } from "@/stores/dialogs";
 import { countFilters, NO_FILTERS, useBrowse, type Filters as Now, type View } from "@/stores/browse";
 
 const RESOLUTIONS = [
@@ -29,7 +30,10 @@ const SIZES = [
   { value: 1024 * MEGABYTE, label: "1 GB" },
 ];
 
-const MIXED: View[] = ["all", "recent", "broken", "copies"];
+/** More would push everything else out. The rest can be found with the search. */
+const MOST_TAGS = 24;
+
+const MIXED: View[] = ["all", "favorites", "recent", "broken", "copies"];
 const WITH_MODELS: View[] = [...MIXED, "model", "scene", "animation"];
 const WITH_MAPS: View[] = [...MIXED, "material", "decal"];
 const WITH_PIXELS: View[] = [...MIXED, "material", "decal", "texture", "hdri", "reference"];
@@ -51,10 +55,13 @@ function Chip({ on, end, children, onClick }: { on: boolean; end?: number; child
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+function Group({ title, end, children }: { title: string; end?: ReactNode; children: ReactNode }) {
   return (
     <section className="px-4 py-2.5">
-      <h3 className="mb-1.5 text-ink-3">{title}</h3>
+      <div className="mb-1.5 flex justify-between">
+        <h3 className="text-ink-3">{title}</h3>
+        {end}
+      </div>
       <div className="flex flex-wrap gap-1">{children}</div>
     </section>
   );
@@ -64,6 +71,9 @@ export function Filters() {
   const now = useBrowse((now) => now.filters);
   const view = useBrowse((now) => now.view);
   const formats = useBrowse((now) => now.formatCounts);
+  const tags = useBrowse((now) => now.tagCounts);
+  // Those that are on stay, also if nothing is left that has them.
+  const shown = tags.filter((tag, index) => index < MOST_TAGS || now.tags.includes(tag.id));
   const active = countFilters(now);
   const change = (next: Partial<Now>) => useBrowse.getState().filter(next);
   const toggled = <T,>(list: T[], one: T) => (list.includes(one) ? list.filter((other) => other !== one) : [...list, one]);
@@ -111,6 +121,18 @@ export function Filters() {
           </Group>
         </>
       )}
+      <Group
+        title="Tags"
+        end={tags.length > 0 && <button type="button" onClick={() => useDialogs.getState().open({ name: "manageTags" })} className="rounded-sm text-ink-3 hover:text-ink">Manage</button>}
+      >
+        {shown.map(({ id, name, count }) => (
+          <Chip key={id} on={now.tags.includes(id)} end={count} onClick={() => change({ tags: toggled(now.tags, id), untagged: false })}>
+            <span className="max-w-40 truncate">{name}</span>
+          </Chip>
+        ))}
+        <Chip on={now.untagged} onClick={() => change({ untagged: !now.untagged, tags: [] })}>Without tags</Chip>
+        <Chip on={now.noted} onClick={() => change({ noted: !now.noted })}>With a note</Chip>
+      </Group>
       <Group title="File size, at least">
         {SIZES.map(({ value, label }) => (
           <Chip key={value} on={now.minSize === value} onClick={() => change({ minSize: now.minSize === value ? null : value })}>{label}</Chip>

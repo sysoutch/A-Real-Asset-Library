@@ -1,9 +1,10 @@
-import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, Star, X } from "@phosphor-icons/react";
 import { Dialog as Base } from "radix-ui";
 import { lazy, Suspense, useEffect } from "react";
 import { Picture } from "@/components/picture";
 import { Button } from "@/components/ui/button";
 import { Choice } from "@/components/ui/controls";
+import { setFavorite } from "@/lib/actions";
 import type { Asset } from "@/lib/api";
 import { formatDetail } from "@/lib/format";
 import { useBrowse, useRows } from "@/stores/browse";
@@ -52,6 +53,7 @@ export function Look({ id }: { id: number }) {
             if (event.key === "ArrowLeft") go(-1);
             else if (event.key === "ArrowRight") go(1);
             else if (event.key === " ") close();
+            else if (event.key === "f" && !event.ctrlKey && asset) void setFavorite([id], !asset.favorite);
             else return;
             event.preventDefault();
           }}
@@ -79,6 +81,7 @@ export function Look({ id }: { id: number }) {
                 onChange={(value) => useViewer.getState().set({ flat: value === "flat" })}
               />
             )}
+            <Button variant="ghost" size="icon" aria-label="Favorite" title="Favorite (F)" aria-pressed={asset?.favorite ?? false} onClick={() => asset && void setFavorite([id], !asset.favorite)}><Star size={16} weight={asset?.favorite ? "fill" : "regular"} /></Button>
             <Button variant="ghost" size="icon" aria-label="Previous" disabled={at <= 0} onClick={() => go(-1)}><CaretLeft size={16} /></Button>
             <Button variant="ghost" size="icon" aria-label="Next" disabled={at < 0 || at >= ids.length - 1} onClick={() => go(1)}><CaretRight size={16} /></Button>
             <Base.Close asChild><Button variant="ghost" size="icon" aria-label="Close"><X size={16} /></Button></Base.Close>

@@ -1,17 +1,20 @@
 //! Libraries of 3D assets: what is on disk, what it is, and how to find it.
 //!
 //! This crate only reads the user's files. It writes its own database and its
-//! own picture cache, nothing else.
+//! own picture cache, and copies assets into new folders when the user asks for it.
 
 pub mod assets;
+pub mod collections;
 pub mod copies;
 pub mod database;
 mod error;
+pub mod export;
 pub mod formats;
 pub mod identify;
 pub mod libraries;
 pub mod locate;
 pub mod maps;
+pub mod marks;
 pub mod materials;
 pub mod measured;
 pub mod models;

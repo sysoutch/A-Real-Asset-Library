@@ -1,6 +1,9 @@
 import { useDialogs } from "@/stores/dialogs";
 import { ForgetMissing, NewLibrary, Problems, RemoveFolder, RemoveLibrary, RenameLibrary } from "./library-dialogs";
 import { Combine } from "./combine";
+import { NewCollection, RemoveCollection, RenameCollection } from "./collection-dialogs";
+import { Export } from "./export";
+import { EditTags, ManageTags } from "./tag-dialogs";
 import { Look } from "./look";
 import { Settings } from "./settings";
 
@@ -16,6 +19,12 @@ export function Dialogs() {
     case "settings": return <Settings />;
     case "look": return <Look id={dialog.id} />;
     case "combine": return <Combine ids={dialog.ids} first={dialog.first} />;
+    case "newCollection": return <NewCollection project={dialog.project} parent={dialog.parent} assets={dialog.assets} />;
+    case "renameCollection": return <RenameCollection collection={dialog.collection} />;
+    case "removeCollection": return <RemoveCollection collection={dialog.collection} />;
+    case "tags": return <EditTags ids={dialog.ids} />;
+    case "manageTags": return <ManageTags />;
+    case "export": return <Export ids={dialog.ids} first={dialog.first} />;
     default: return null;
   }
 }

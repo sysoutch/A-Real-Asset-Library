@@ -1,4 +1,4 @@
-import { ArrowSquareOut, ArrowsOut, CaretDown, Copy, Cube, FolderOpen, LinkBreak, Swatches } from "@phosphor-icons/react";
+import { ArrowSquareOut, ArrowsOut, CaretDown, Copy, Cube, FolderOpen, LinkBreak, Star, Swatches } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { Picture } from "@/components/picture";
 import { Notice } from "@/components/status";
@@ -8,7 +8,7 @@ import { Menu } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { canCombine, KindChoices } from "@/features/browser/asset-menu";
 import { Resizer } from "@/features/shell/resizer";
-import { attempt, copyPaths, relocate } from "@/lib/actions";
+import { attempt, copyPaths, relocate, toggleFavorites } from "@/lib/actions";
 import { api, KINDS, type Asset, type AssetFile, type Details, type Kind } from "@/lib/api";
 import { countOf, formatAgo, formatCount, formatPixels, formatSize, formatTime, lastPart } from "@/lib/format";
 import { colorOf, KIND_INFO } from "@/lib/kinds";
@@ -18,6 +18,9 @@ import { useBrowse, useRows } from "@/stores/browse";
 import { useDialogs } from "@/stores/dialogs";
 import { INSPECTOR, isInspectorOpen, useLayout } from "@/stores/layout";
 import { findRoot, useLibraries } from "@/stores/libraries";
+import { Note } from "@/features/organize/note";
+import { Organize } from "@/features/organize/organize";
+import { useCollections } from "@/stores/collections";
 import { Maps } from "./maps";
 import { Model } from "./model";
 import { Fact, Facts, Section } from "./parts";
@@ -38,6 +41,17 @@ function KindButton({ assets, ids }: { assets: Asset[]; ids: number[] }) {
     >
       <KindChoices assets={assets} ids={ids} />
     </Menu>
+  );
+}
+
+function FavoriteButton({ ids }: { ids: number[] }) {
+  const on = useRows((now) => ids.every((id) => now.rows.get(id)?.favorite));
+  return (
+    <Tooltip text={on ? "Remove from favorites" : "Add to favorites"} keys="F">
+      <Button variant="ghost" size="icon" aria-label="Favorite" aria-pressed={on} onClick={() => toggleFavorites(ids)} className="aria-pressed:bg-transparent">
+        <Star size={16} weight={on ? "fill" : "regular"} />
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -185,6 +199,7 @@ function One({ id }: { id: number }) {
         <div className="mt-3 flex items-center gap-1">
           <KindButton assets={[asset]} ids={[asset.id]} />
           <div className="flex-1" />
+          <FavoriteButton ids={[asset.id]} />
           <Tooltip text="Show in Explorer">
             <Button variant="ghost" size="icon" aria-label="Show in Explorer" disabled={asset.missing} onClick={() => void attempt(() => api.showInFolder(asset.id))}>
               <FolderOpen size={16} />
@@ -224,6 +239,7 @@ function One({ id }: { id: number }) {
           )}
         </div>
       </div>
+      <Organize ids={[asset.id]} />
       {asset.textures.length > 0 && <Maps asset={asset} shown={texture?.fileId ?? null} onShow={setChosen} />}
       {asset.model && <Model model={asset.model} />}
       <Copies asset={asset} />
@@ -267,6 +283,8 @@ function Several({ ids }: { ids: number[] }) {
             <Copy size={15} />
             Copy paths
           </Button>
+          <div className="flex-1" />
+          <FavoriteButton ids={ids} />
         </div>
         <div className="mt-2 empty:hidden">
           {canCombine(assets, ids) && (
@@ -277,6 +295,7 @@ function Several({ ids }: { ids: number[] }) {
           )}
         </div>
       </div>
+      <Organize ids={ids} />
       {complete && (
         <Section title="Categories" end={formatSize(assets.reduce((all, asset) => all + asset.size, 0))}>
           <Layers kinds={kinds} />
@@ -323,18 +342,33 @@ function Overview() {
   const scope = useBrowse((now) => now.scope);
   const counts = useBrowse((now) => now.counts);
   const view = useBrowse((now) => now.view);
+  const collection = useCollections((now) => now.collections?.find((one) => one.id === scope.collectionId));
   const library = libraries?.find((library) => library.id === scope.libraryId);
   const root = findRoot(libraries, scope.rootId);
   if (!libraries || libraries.length === 0 || !counts) return null;
   const roots = root ? [root] : (library ? [library] : libraries).flatMap((library) => library.roots);
-  const title = scope.folder?.split("/").pop() ?? root?.path ?? library?.name ?? "All libraries";
+  const title = collection?.name ?? scope.folder?.split("/").pop() ?? root?.path ?? library?.name ?? "All libraries";
   const last = Math.max(0, ...roots.map((root) => root.scannedAt ?? 0));
   const offline = roots.filter((root) => root.state === "offline");
   return (
     <>
       <div className="px-4 pt-4 pb-4">
         <h2 className="text-base font-semibold break-words">{title}</h2>
-        <p className="text-ink-3">{countOf(counts.all, "asset")}</p>
+        <p className="text-ink-3">{collection && (collection.isProject ? "Project with " : "Collection with ")}{countOf(counts.all, "asset")}</p>
+        {collection && (
+          <div className="mt-3">
+            <Note
+              key={collection.id}
+              text={collection.note}
+              label={`Note about ${collection.name}`}
+              placeholder="What is it for?"
+              save={async (text) => {
+                await api.setCollectionNote(collection.id, text);
+                await useCollections.getState().load();
+              }}
+            />
+          </div>
+        )}
         {counts.all > 0 && (
           <div className="mt-4">
             <Layers kinds={counts.kinds} onChoose={(kind) => useBrowse.getState().show(kind)} />
@@ -342,7 +376,7 @@ function Overview() {
         )}
       </div>
       {view === "copies" && <Spare />}
-      {offline.length > 0 && (
+      {!collection && offline.length > 0 && (
         <div className="flex flex-col gap-2 px-4 pb-4">
           {offline.map((root) => (
             <Notice key={root.id} tone="warn" action={<Button size="sm" onClick={() => void relocate(root.id)}>Choose the folder…</Button>}>
@@ -351,7 +385,7 @@ function Overview() {
           ))}
         </div>
       )}
-      <Section title="Folders" end={last > 0 ? `Scanned ${formatAgo(last)}` : undefined}>
+      {!collection && <Section title="Folders" end={last > 0 ? `Scanned ${formatAgo(last)}` : undefined}>
         <ul className="flex flex-col gap-1.5">
           {roots.map((root) => (
             <li key={root.id} className="flex items-baseline justify-between gap-3">
@@ -361,7 +395,7 @@ function Overview() {
           ))}
         </ul>
         {roots.length === 0 && <p className="text-ink-3">This library has no folders yet.</p>}
-      </Section>
+      </Section>}
     </>
   );
 }

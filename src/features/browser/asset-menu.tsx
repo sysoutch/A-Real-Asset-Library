@@ -1,11 +1,13 @@
-import { ArrowSquareOut, ArrowsOut, Copy, FolderOpen, Swatches, Tag } from "@phosphor-icons/react";
+import { ArrowSquareOut, ArrowsOut, CardsThree, Copy, Export, FolderMinus, FolderOpen, Shapes, Star, Swatches, Tag } from "@phosphor-icons/react";
 import { MenuCheck, MenuItem, MenuLine, MenuSub, MenuTitle } from "@/components/ui/menu";
-import { attempt, chooseKind, copyPaths, splitMaterials } from "@/lib/actions";
+import { attempt, chooseKind, copyPaths, splitMaterials, takeOut, toggleFavorites } from "@/lib/actions";
 import { api, KINDS, type Asset } from "@/lib/api";
 import { countOf } from "@/lib/format";
 import { colorOf, KIND_INFO } from "@/lib/kinds";
 import { commonName } from "@/lib/names";
+import { CollectionChoices } from "@/features/organize/collection-choices";
 import { useBrowse, useRows } from "@/stores/browse";
+import { useCollections } from "@/stores/collections";
 import { useDialogs } from "@/stores/dialogs";
 
 /** The categories, to correct one. */
@@ -55,6 +57,11 @@ export function AssetMenu() {
   const ids = [...selected];
   const assets = ids.map((id) => rows.get(id)).filter((asset) => asset !== undefined);
   const one = ids.length === 1 ? assets[0] : undefined;
+  const here = useCollections((now) => now.collections);
+  const scope = useBrowse((now) => now.scope);
+  const collection = here?.find((one) => one.id === scope.collectionId);
+  const starred = assets.length > 0 && assets.every((asset) => asset.favorite);
+  const { open } = useDialogs.getState();
   const materials = assets.filter((asset) => asset.maps > 0);
   return (
     <>
@@ -78,7 +85,21 @@ export function AssetMenu() {
         {ids.length > 1 ? "Copy paths" : "Copy path"}
       </MenuItem>
       <MenuLine />
-      <MenuSub icon={<Tag size={15} />} label="Category">
+      <MenuItem icon={<Star size={15} weight={starred ? "fill" : "regular"} />} keys="F" disabled={ids.length === 0} onSelect={() => toggleFavorites(ids)}>
+        {starred ? "Remove from favorites" : "Add to favorites"}
+      </MenuItem>
+      <MenuItem icon={<Tag size={15} />} keys="T" disabled={ids.length === 0} onSelect={() => open({ name: "tags", ids })}>Tags…</MenuItem>
+      <MenuSub icon={<CardsThree size={15} />} label="Collections">
+        <CollectionChoices ids={ids} />
+      </MenuSub>
+      {collection && (
+        <MenuItem icon={<FolderMinus size={15} />} onSelect={() => void takeOut(collection, ids, true)}>Remove from {collection.name}</MenuItem>
+      )}
+      <MenuItem icon={<Export size={15} />} disabled={ids.length === 0} onSelect={() => open({ name: "export", ids, first: one?.name ?? "Assets" })}>
+        Copy to a folder…
+      </MenuItem>
+      <MenuLine />
+      <MenuSub icon={<Shapes size={15} />} label="Category">
         <KindChoices assets={assets} ids={ids} />
       </MenuSub>
       {canCombine(assets, ids) && (

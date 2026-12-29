@@ -22,6 +22,10 @@ export function Dialog({ title, about, children, actions, className, onClose }: 
         <Base.Overlay className="fixed inset-0 z-40 animate-fade bg-black/55" />
         <Base.Content
           {...(about ? {} : { "aria-describedby": undefined })}
+          // Fields with a use of their own for Escape say so.
+          onEscapeKeyDown={(event) => {
+            if (event.target instanceof Element && event.target.closest("[data-escape]")) event.preventDefault();
+          }}
           className={cn(
             "fixed top-1/2 left-1/2 z-40 flex max-h-[calc(100vh-48px)] w-[min(460px,calc(100vw-32px))] -translate-1/2 animate-pop flex-col rounded-lg bg-panel shadow-[0_0_0_1px_var(--line),var(--shade)] outline-none",
             className,

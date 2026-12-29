@@ -2,10 +2,11 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { useBrowse, useRows } from "@/stores/browse";
+import { useCollections } from "@/stores/collections";
 import { useDialogs } from "@/stores/dialogs";
 import { useLibraries } from "@/stores/libraries";
 import { tryPicturesAgain } from "@/components/picture";
-import { api, messageOf, type Asset, type Kind, type ScanFinished } from "./api";
+import { api, messageOf, type Asset, type Collection, type Kind, type ScanFinished } from "./api";
 import { countOf, formatCount, lastPart } from "./format";
 import { KIND_INFO } from "./kinds";
 
@@ -25,7 +26,55 @@ export async function renewAll() {
   tryPicturesAgain();
   useRows.getState().renew();
   useLibraries.getState().bump();
-  await Promise.all([useLibraries.getState().load(), useBrowse.getState().refresh()]);
+  await Promise.all([useLibraries.getState().load(), useCollections.getState().load(), useBrowse.getState().refresh()]);
+}
+
+/** After the user added something to assets: what they are did not change. */
+export async function renewMarks() {
+  useRows.getState().renew();
+  useCollections.getState().bump();
+  await Promise.all([useCollections.getState().load(), useBrowse.getState().refresh()]);
+}
+
+export async function setFavorite(ids: number[], on: boolean) {
+  if (ids.length > 0 && (await attempt(() => api.setFavorite(ids, on)))) await renewMarks();
+}
+
+/** On if any of them is not one yet, as people expect of a switch for many. */
+export function toggleFavorites(ids: number[]) {
+  const { rows } = useRows.getState();
+  void setFavorite(ids, ids.some((id) => !rows.get(id)?.favorite));
+}
+
+export async function addToCollection(collection: Pick<Collection, "id" | "name">, ids: number[]) {
+  await attempt(async () => {
+    const added = await api.addToCollection(collection.id, ids);
+    await renewMarks();
+    if (added === 0) toast(`Already in ${collection.name}`);
+    else toast.success(`${countOf(added, "asset")} added to ${collection.name}`);
+  });
+}
+
+export async function takeOut(collection: Collection, ids: number[], inside: boolean) {
+  if (!(await attempt(() => api.takeOutOfCollection(collection.id, ids, inside)))) return;
+  await renewMarks();
+  toast.success(`${countOf(ids.length, "asset")} removed from ${collection.name}`);
+}
+
+export async function exportCollection(collection: Collection) {
+  await attempt(async () => {
+    const ids = await api.assetIds({ collectionId: collection.id }, "name", false);
+    useDialogs.getState().open({ name: "export", ids, first: collection.name });
+  });
+}
+
+/** Everything with a tag, wherever it is. */
+export function showTag(id: number) {
+  const { show, enter, filter, clearFilters } = useBrowse.getState();
+  clearFilters();
+  show("all");
+  enter({});
+  filter({ tags: [id] });
 }
 
 export async function pickFolders(title: string): Promise<string[]> {

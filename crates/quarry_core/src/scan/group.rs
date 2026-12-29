@@ -3,11 +3,12 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use rusqlite::{params, Transaction};
+use rusqlite::{params, OptionalExtension, Transaction};
 
 use crate::formats::{Family, Format, Kind};
 use crate::identify::kind_of;
 use crate::maps::{guess, other_letter, Map};
+use crate::marks::hand_over;
 use crate::{now, words, Result};
 
 struct Row {
@@ -24,6 +25,7 @@ struct Row {
 #[derive(PartialEq)]
 struct State {
     name: String,
+    folder: String,
     /// Only for materials made of textures.
     set_key: Option<String>,
     kind: Kind,
@@ -125,6 +127,7 @@ pub fn group(step: &Transaction, root_id: i64) -> Result<()> {
                     // The material stays the same one, with all that the user added to it,
                     // when it gets another main file.
                     if let Some((other, _)) = known.remove(&main) {
+                        hand_over(step, other, id)?;
                         step.execute("DELETE FROM assets WHERE id = ?1", [other])?;
                     }
                     step.execute("UPDATE assets SET file_id = ?2 WHERE id = ?1", [id, main])?;
@@ -155,6 +158,7 @@ pub fn group(step: &Transaction, root_id: i64) -> Result<()> {
         members.sort();
         let state = State {
             name: file.stem().to_string(),
+            folder: file.place().0.to_string(),
             set_key: None,
             kind,
             size,
@@ -173,7 +177,14 @@ pub fn group(step: &Transaction, root_id: i64) -> Result<()> {
     }
     // What is left became part of another asset.
     let mut remove = step.prepare_cached("DELETE FROM assets WHERE id = ?1")?;
+    let mut heir = step.prepare_cached(
+        "SELECT asset_id FROM texture_maps WHERE file_id = (SELECT file_id FROM assets WHERE id = ?1)",
+    )?;
     for (id, _) in known.into_values() {
+        // A texture that is in a material now leaves its tags and the rest to it.
+        if let Some(material) = heir.query_row([id], |row| row.get(0)).optional()? {
+            hand_over(step, id, material)?;
+        }
         remove.execute([id])?;
     }
     Ok(())
@@ -295,6 +306,7 @@ fn state_of_set(files: &[Row], set: &Set) -> (usize, State) {
     maps.sort_by_key(|(file, ..)| *file);
     let state = State {
         name: set.key.rsplit('/').next().unwrap_or(&set.key).to_string(),
+        folder: files[main].place().0.to_string(),
         set_key: Some(set.key.clone()),
         kind: if is_decal { Kind::Decal } else { Kind::Material },
         size: own().map(|file| file.size).sum(),
@@ -309,7 +321,6 @@ fn state_of_set(files: &[Row], set: &Set) -> (usize, State) {
 }
 
 fn insert(step: &Transaction, root_id: i64, file: &Row, state: &State, time: i64) -> Result<()> {
-    let folder = file.place().0;
     let mut add = step.prepare_cached(
         "INSERT INTO assets (root_id, file_id, name, folder, format, found_kind, size, file_count,
              width, height, modified, missing, lost_refs, added_at, set_key)
@@ -319,7 +330,7 @@ fn insert(step: &Transaction, root_id: i64, file: &Row, state: &State, time: i64
         root_id,
         file.id,
         state.name,
-        folder,
+        state.folder,
         file.format.id,
         state.kind.key(),
         state.size,
@@ -336,14 +347,14 @@ fn insert(step: &Transaction, root_id: i64, file: &Row, state: &State, time: i64
         "INSERT INTO asset_search (rowid, name, folder, format) VALUES (?1, ?2, ?3, ?4)",
     )?;
     let format = format!("{} {}", file.format.id, file.format.label);
-    index.execute(params![id, words::searchable(&state.name), words::searchable(folder), format])?;
+    index.execute(params![id, words::searchable(&state.name), words::searchable(&state.folder), format])?;
     write_files(step, id, state)
 }
 
 fn write(step: &Transaction, id: i64, state: &State) -> Result<()> {
     let mut change = step.prepare_cached(
         "UPDATE assets SET found_kind = ?2, size = ?3, file_count = ?4, width = ?5, height = ?6,
-             modified = ?7, missing = ?8, lost_refs = ?9, name = ?10, set_key = ?11,
+             modified = ?7, missing = ?8, lost_refs = ?9, name = ?10, set_key = ?11, folder = ?12,
              format = (SELECT format FROM files WHERE id = assets.file_id)
          WHERE id = ?1",
     )?;
@@ -359,9 +370,10 @@ fn write(step: &Transaction, id: i64, state: &State) -> Result<()> {
         state.lost,
         state.name,
         state.set_key,
+        state.folder,
     ])?;
-    step.prepare_cached("UPDATE asset_search SET name = ?2 WHERE rowid = ?1")?
-        .execute(params![id, words::searchable(&state.name)])?;
+    step.prepare_cached("UPDATE asset_search SET name = ?2, folder = ?3 WHERE rowid = ?1")?
+        .execute(params![id, words::searchable(&state.name), words::searchable(&state.folder)])?;
     step.prepare_cached("DELETE FROM asset_files WHERE asset_id = ?1")?.execute([id])?;
     step.prepare_cached("DELETE FROM texture_maps WHERE asset_id = ?1")?.execute([id])?;
     write_files(step, id, state)
@@ -472,7 +484,7 @@ fn read_states(step: &Transaction, root_id: i64) -> Result<HashMap<i64, (i64, St
         }
     }
     let mut all = step.prepare_cached(
-        "SELECT id, file_id, found_kind, size, modified, width, height, missing, lost_refs, name, set_key
+        "SELECT id, file_id, found_kind, size, modified, width, height, missing, lost_refs, name, set_key, folder
          FROM assets WHERE root_id = ?1",
     )?;
     let mut states = HashMap::new();
@@ -483,6 +495,7 @@ fn read_states(step: &Transaction, root_id: i64) -> Result<HashMap<i64, (i64, St
         let state = State {
             name: row.get(9)?,
             set_key: row.get(10)?,
+            folder: row.get(11)?,
             maps: maps.remove(&id).unwrap_or_default(),
             // An unknown one is different from all, and so is written again.
             kind: Kind::from_key(&kind).unwrap_or(Kind::Reference),

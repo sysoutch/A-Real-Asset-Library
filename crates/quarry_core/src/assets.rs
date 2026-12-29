@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 use crate::formats::{Format, Kind};
 use crate::maps::Map;
 use crate::materials::{self, TextureMap};
+use crate::marks::{read_tag, TagCount};
 use crate::models::ModelFacts;
-use crate::{copies, words, Error, Result};
+use crate::{collections, copies, words, Error, Result};
 
 /// What to show. Everything left out does not limit.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -43,6 +44,14 @@ pub struct Filter {
     pub min_size: Option<i64>,
     /// Width and height are powers of two, as many engines like it.
     pub power_of_two: bool,
+    /// A collection or project, with all inside of it.
+    pub collection_id: Option<i64>,
+    pub favorites: bool,
+    /// Assets that have all of these.
+    pub tags: Vec<i64>,
+    pub untagged: bool,
+    /// With a note.
+    pub noted: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -152,18 +161,37 @@ impl Filter {
         if self.power_of_two {
             all.and("a.width > 0 AND a.width & (a.width - 1) = 0 AND a.height & (a.height - 1) = 0", []);
         }
+        if let Some(id) = self.collection_id {
+            let inside = collections::INSIDE;
+            all.and(&format!("a.id IN (SELECT asset_id FROM collection_assets WHERE collection_id {inside})"), [id.into()]);
+        }
+        if self.favorites {
+            all.and("a.id IN (SELECT asset_id FROM favorites)", []);
+        }
+        for tag in &self.tags {
+            all.and("a.id IN (SELECT asset_id FROM asset_tags WHERE tag_id = ?)", [(*tag).into()]);
+        }
+        if self.untagged {
+            all.and("a.id NOT IN (SELECT asset_id FROM asset_tags)", []);
+        }
+        if self.noted {
+            all.and("a.id IN (SELECT asset_id FROM notes)", []);
+        }
         // Each word has to be found: at the start of a word in name, folder or
-        // format, or anywhere in the name.
+        // format, or anywhere in the name, a tag or the note.
         for word in self.text.split_whitespace() {
             let anywhere = Value::from(format!("%{}%", escape_like(word)));
-            match search_for(word) {
-                Some(search) => all.and(
-                    "(a.id IN (SELECT rowid FROM asset_search WHERE asset_search MATCH ?)
-                      OR a.name LIKE ? ESCAPE '\\')",
-                    [search.into(), anywhere],
-                ),
-                None => all.and("a.name LIKE ? ESCAPE '\\'", [anywhere]),
+            let mut found = vec![
+                "a.name LIKE ? ESCAPE '\\'",
+                "a.id IN (SELECT asset_id FROM asset_tags JOIN tags ON tags.id = tag_id WHERE tags.name LIKE ? ESCAPE '\\')",
+                "a.id IN (SELECT asset_id FROM notes WHERE text LIKE ? ESCAPE '\\')",
+            ];
+            let mut values = vec![anywhere; found.len()];
+            if let Some(search) = search_for(word) {
+                found.push("a.id IN (SELECT rowid FROM asset_search WHERE asset_search MATCH ?)");
+                values.push(search.into());
             }
+            all.and(&format!("({})", found.join(" OR ")), values);
         }
         all
     }
@@ -228,6 +256,7 @@ pub struct Asset {
     pub picture: bool,
     /// The viewer can open it, and makes its picture too.
     pub solid: bool,
+    pub favorite: bool,
 }
 
 const COLUMNS: &str = "a.id, a.name, a.kind, CASE WHEN a.chosen_kind IS NOT NULL THEN a.found_kind END,
@@ -237,7 +266,8 @@ const COLUMNS: &str = "a.id, a.name, a.kind, CASE WHEN a.chosen_kind IS NOT NULL
     (SELECT COUNT(*) FROM texture_maps WHERE asset_id = a.id),
     (SELECT triangles FROM models WHERE file_id = a.file_id),
     (SELECT picture FROM models WHERE file_id = a.file_id),
-    (SELECT path FROM files WHERE id = a.file_id)";
+    (SELECT path FROM files WHERE id = a.file_id),
+    EXISTS (SELECT 1 FROM favorites WHERE asset_id = a.id)";
 
 fn read_asset(row: &rusqlite::Row) -> rusqlite::Result<Asset> {
     let format: String = row.get(4)?;
@@ -248,6 +278,7 @@ fn read_asset(row: &rusqlite::Row) -> rusqlite::Result<Asset> {
         picture: solid || inside.unwrap_or(false) || known.is_some_and(Format::is_drawn),
         solid,
         path: row.get(19)?,
+        favorite: row.get(20)?,
         id: row.get(0)?,
         name: row.get(1)?,
         kind: row.get(2)?,
@@ -286,6 +317,8 @@ pub fn some(db: &Connection, ids: &[i64]) -> Result<Vec<Asset>> {
 pub struct Counts {
     pub kinds: BTreeMap<String, i64>,
     pub formats: Vec<FormatCount>,
+    /// The tags of these assets.
+    pub tags: Vec<TagCount>,
 }
 
 #[derive(Debug, Serialize)]
@@ -308,7 +341,15 @@ pub fn counts(db: &Connection, filter: &Filter) -> Result<Counts> {
         id,
         count,
     });
+    let all = filter.to_sql(Without::Nothing);
+    let mut find = db.prepare_cached(&format!(
+        "SELECT tags.id, tags.name, COUNT(*) FROM asset_tags JOIN tags ON tags.id = tag_id
+         WHERE asset_id IN (SELECT a.id FROM assets a{}) GROUP BY 1 ORDER BY 3 DESC, 2 COLLATE NOCASE",
+        all.sql
+    ))?;
+    let tags = find.query_map(params_from_iter(all.values), read_tag)?.collect::<rusqlite::Result<_>>()?;
     Ok(Counts {
+        tags,
         kinds: count("kind", Without::Kind)?.into_iter().collect(),
         formats: formats.collect(),
     })

@@ -5,12 +5,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Browser } from "@/features/browser/browser";
 import { Dialogs } from "@/features/dialogs/dialogs";
 import { Inspector } from "@/features/inspector/inspector";
+import { DragGhost } from "@/features/browser/drag";
 import { DropArea } from "@/features/shell/drop-area";
 import { TitleBar } from "@/features/shell/title-bar";
 import { Sidebar } from "@/features/sidebar/sidebar";
 import { renewAll, scanEverything, tellAboutScan } from "@/lib/actions";
 import { api, events } from "@/lib/api";
 import { useBrowse } from "@/stores/browse";
+import { useCollections } from "@/stores/collections";
 import { useDialogs } from "@/stores/dialogs";
 import { NARROW, useLayout } from "@/stores/layout";
 import { useLibraries } from "@/stores/libraries";
@@ -25,7 +27,7 @@ function useBackend() {
     ];
     // Listening first, so that nothing is missed in between.
     void Promise.all(stops)
-      .then(() => Promise.all([load(), useBrowse.getState().refresh(), api.scanStatus().then(setScan)]))
+      .then(() => Promise.all([load(), useCollections.getState().load(), useBrowse.getState().refresh(), api.scanStatus().then(setScan)]))
       .catch(() => {})
       .finally(() => void api.windowReady());
     return () => stops.forEach((stop) => void stop.then((end) => end()));
@@ -58,6 +60,8 @@ function useNarrow() {
   }, []);
 }
 
+const isField = (target: EventTarget | null) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+
 function useKeys() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -75,14 +79,14 @@ function useKeys() {
       } else if (key === "b" && free) toggleSidebar();
       else if (key === "i" && free) toggleInspector();
       else if (key === "," && free) useDialogs.getState().open({ name: "settings" });
-      else if (key === "a" && !(event.target instanceof HTMLInputElement)) {
+      else if (key === "a" && !isField(event.target)) {
         // Selecting all text of the window makes no sense.
       } else return;
       event.preventDefault();
     };
     // The browser's own menu has nothing in it that helps here.
     const onMenu = (event: MouseEvent) => {
-      if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+      if (!isField(event.target)) event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("contextmenu", onMenu);
@@ -110,6 +114,7 @@ export function App() {
       </div>
       <Dialogs />
       <DropArea />
+      <DragGhost />
       <Toaster
         position="bottom-center"
         gap={8}
