@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use quarry_core::unity::Index;
+use quarry_core::unity::{Dress, Index};
 use quarry_core::watch::Watcher;
-use quarry_core::{database, libraries, settings, Result};
+use quarry_core::{assets, database, libraries, models, settings, Result};
 use rusqlite::Connection;
 use tauri::AppHandle;
 
@@ -36,6 +36,9 @@ impl App {
     pub fn start(handle: &AppHandle) -> std::result::Result<Self, Box<dyn std::error::Error>> {
         let folders = Folders::new(handle)?;
         let db = database::open(&folders.database())?;
+        // Left from the last time. Whatever a program still has open stays until the next.
+        std::fs::remove_dir_all(folders.unpacked()).ok();
+        std::fs::remove_dir_all(folders.opened()).ok();
         let scanner = Scanner::start(handle.clone(), folders.database());
         let on_change = scanner.clone();
         let app = Self {
@@ -71,6 +74,18 @@ impl App {
         // Whoever comes second waits for the first, without holding other roots up.
         own.get_or_init(|| Index::of(path));
         own
+    }
+
+    /// The materials that a Unity pack has for a model in it.
+    pub fn dress(&self, id: i64) -> Result<Vec<Dress>> {
+        let (root_id, root, path, scanned) = assets::place(&self.db(), id)?;
+        // Only models that Unity has seen have this file.
+        if !std::fs::exists(format!("{}.meta", path.display())).unwrap_or(false) {
+            return Ok(Vec::new());
+        }
+        let pack = self.pack(root_id, &root, scanned);
+        let names = models::material_names(&path).unwrap_or_default();
+        Ok(pack.get().map(|index| index.dress(&root, &path, &names)).unwrap_or_default())
     }
 
     fn roots(&self) -> Result<Vec<(i64, PathBuf)>> {

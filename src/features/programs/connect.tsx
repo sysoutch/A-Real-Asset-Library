@@ -21,7 +21,9 @@ export function Connect({ collection, ids }: { collection?: Collection; ids?: nu
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void api.programs().then((found) => {
+    void api.programs().then((all) => {
+      // The others only open files, and have no projects here.
+      const found = all.filter((program) => program.project !== null);
       setPrograms(found);
       setChosen(found.find((program) => program.chosen) ?? found[0]);
     }, (problem) => setError(messageOf(problem)));
@@ -106,7 +108,7 @@ export function Connect({ collection, ids }: { collection?: Collection; ids?: nu
               {!recent && <div className="p-2"><Spinner /></div>}
               {recent?.length === 0 && (
                 <p className="p-2 text-ink-3">
-                  No projects of {chosen.name} were found. Choose one yourself: {chosen.project.charAt(0).toLowerCase() + chosen.project.slice(1)}.
+                  Nothing was found that {chosen.name} worked on lately. {chosen.project}.
                 </p>
               )}
               <ul>

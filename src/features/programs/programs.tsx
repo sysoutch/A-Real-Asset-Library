@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { attempt } from "@/lib/actions";
 import { api, type Program } from "@/lib/api";
+import { useConnections } from "@/stores/connections";
 import { versionOf } from "./connect";
 import { ProgramMark } from "./marks";
 
 /** The programs that Quarry works with, for the settings. */
 export function Programs() {
-  const [programs, setPrograms] = useState<Program[]>([]);
-  const load = () => attempt(async () => setPrograms(await api.programs()));
+  const programs = useConnections((now) => now.programs);
+  const load = () => attempt(() => useConnections.getState().loadPrograms());
   useEffect(() => void load(), []);
   const choose = (program: Program) =>
     attempt(async () => {
@@ -21,7 +22,7 @@ export function Programs() {
   return (
     <section aria-label="Programs" className="border-t pt-3.5">
       <h3 className="font-medium">Programs</h3>
-      <p className="text-ink-3">Quarry imports into their projects, and opens them for you.</p>
+      <p className="text-ink-3">Quarry imports into their projects, or opens assets in them.</p>
       <ul className="mt-2 flex flex-col">
         {programs.map((program) => {
           const { chosen } = program;
@@ -33,6 +34,8 @@ export function Programs() {
                   {program.name} <span className="data font-normal text-ink-3">{versionOf(program)}</span>
                 </p>
                 {chosen && <p title={chosen.path} className="data truncate text-xs text-ink-3">{chosen.path}</p>}
+                {chosen && !program.tested && <p className="text-xs text-ink-3">Not tried with the real program yet. Quarry goes by what its maker documents.</p>}
+                {!chosen && <p className="text-xs text-ink-3">{program.project ? "Imports into projects" : "Opens assets"}, once it is installed.</p>}
                 {chosen?.untested && <p className="text-xs text-warn">Newer than {program.tested}, the newest that Quarry was tested with.</p>}
               </div>
               {program.byHand && (

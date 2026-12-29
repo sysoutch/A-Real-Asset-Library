@@ -25,6 +25,16 @@ impl Folders {
         self.data.join("quarry.db")
     }
 
+    /// Pictures out of models while they are imported.
+    pub fn unpacked(&self) -> PathBuf {
+        self.data.join("unpacked")
+    }
+
+    /// Files that other programs were started with.
+    pub fn opened(&self) -> PathBuf {
+        self.data.join("opened")
+    }
+
     pub fn pictures(&self) -> PathBuf {
         self.data.join("pictures")
     }

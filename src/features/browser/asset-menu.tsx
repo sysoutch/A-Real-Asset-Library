@@ -6,6 +6,7 @@ import { countOf } from "@/lib/format";
 import { colorOf, KIND_INFO } from "@/lib/kinds";
 import { commonName } from "@/lib/names";
 import { CollectionChoices } from "@/features/organize/collection-choices";
+import { OpenChoices, usePrograms } from "@/features/programs/open-choices";
 import { ProjectChoices } from "@/features/programs/project-choices";
 import { useBrowse, useRows } from "@/stores/browse";
 import { useCollections } from "@/stores/collections";
@@ -58,6 +59,7 @@ export function AssetMenu() {
   const ids = [...selected];
   const assets = ids.map((id) => rows.get(id)).filter((asset) => asset !== undefined);
   const one = ids.length === 1 ? assets[0] : undefined;
+  const programs = usePrograms(one);
   const here = useCollections((now) => now.collections);
   const scope = useBrowse((now) => now.scope);
   const collection = here?.find((one) => one.id === scope.collectionId);
@@ -74,9 +76,15 @@ export function AssetMenu() {
               {one.solid ? "View in 3D" : "View large"}
             </MenuItem>
           )}
-          <MenuItem icon={<ArrowSquareOut size={15} />} disabled={one.missing} onSelect={() => void attempt(() => api.openFile(one.id))}>
-            Open in its program
-          </MenuItem>
+          {programs.length > 0 && !one.missing ? (
+            <MenuSub icon={<ArrowSquareOut size={15} />} label="Open in">
+              <OpenChoices asset={one} />
+            </MenuSub>
+          ) : (
+            <MenuItem icon={<ArrowSquareOut size={15} />} disabled={one.missing} onSelect={() => void attempt(() => api.openFile(one.id))}>
+              Open in its program
+            </MenuItem>
+          )}
           <MenuItem icon={<FolderOpen size={15} />} disabled={one.missing} onSelect={() => void attempt(() => api.showInFolder(one.id))}>
             Show in Explorer
           </MenuItem>

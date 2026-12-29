@@ -7,16 +7,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use quarry_core::formats::{Family, Format, Kind};
-use quarry_core::maps::{Channel, Map};
+use quarry_core::maps::Channel;
 use quarry_core::{Error, Result};
 use serde::Deserialize;
 
+use crate::convert::{opens, Conversion};
 use crate::gltf::{Document, Pack};
 use crate::installed::{known_folder, listed, newest_first, Installation};
 use crate::pictures::{Fill, Green, Recipe};
 use crate::plan::{Make, Names, Plan};
-use crate::textures::{Asset, Surfaces};
-use crate::{About, Found, Item, Options, Program, Transparency};
+use crate::textures::{as_is, Asset, Look, Ready, Surfaces};
+use crate::{About, Found, Item, Options, Program};
 
 pub struct ARealEngine;
 
@@ -24,7 +25,8 @@ static ABOUT: About = About {
     id: "aRealEngine",
     name: "A Real Engine",
     tested: "0.6",
-    project: "A folder with a project.ron in it",
+    project: Some("A folder with a project.ron in it"),
+    after: None,
 };
 
 /// How Windows lists it, going by its installer.
@@ -89,15 +91,16 @@ impl Program for ARealEngine {
         }
         let Some(format) = asset.format else { return Ok(Plan::blocked("This format is not known.")) };
         match format.family {
-            _ if ["glb", "gltf"].contains(&format.id) => model(item, &asset, names),
+            _ if ["glb", "gltf"].contains(&format.id) => model(item, &asset, format, options, names),
+            _ if opens(format) => Ok(converted(item, &asset, format, options, names)),
             Family::Model | Family::Scene => Ok(Plan::blocked(format!(
-                "A Real Engine only reads glTF models, and this is {}.",
+                "A Real Engine only reads glTF models, and Blender cannot convert {} files.",
                 format.label
             ))),
             Family::Picture if format.id == "ktx2" => {
                 Ok(Plan::blocked("Quarry cannot convert KTX2 pictures, and the engine cannot read them."))
             }
-            Family::Picture if item.details.asset.kind == Kind::Hdri.key() => Ok(sky(item, &asset, options, names)),
+            Family::Picture if item.details.asset.kind == Kind::Hdri.key() => Ok(sky(&asset, options, names)),
             Family::Picture => Ok(picture(&asset, format, options, names)),
             Family::Audio => Ok(sound(&asset, format, names)),
             _ => Ok(Plan::blocked(format!("A Real Engine has no use for {} files.", format.label))),
@@ -111,7 +114,22 @@ impl Program for ARealEngine {
     }
 }
 
-fn model(item: &Item, asset: &Asset, names: &mut Names) -> Result<Plan> {
+/// Anything that Blender can open, as glTF.
+fn converted(item: &Item, asset: &Asset, format: &Format, options: &Options, names: &mut Names) -> Plan {
+    if !options.blender {
+        return Plan::blocked(format!(
+            "A Real Engine only reads glTF models, and this is {}. With Blender on this computer, Quarry can convert it.",
+            format.label
+        ));
+    }
+    let mut plan = Plan::default();
+    plan.info(format!("Blender turns {} into glTF.", format.label));
+    let make = Conversion::model(item, asset, ".glb", true, options, &mut plan);
+    plan.step(&names.take("model", "models", asset.name, ".glb"), Make::Converted(Box::new(make)));
+    plan
+}
+
+fn model(item: &Item, asset: &Asset, format: &Format, options: &Options, names: &mut Names) -> Result<Plan> {
     let mut plan = Plan::default();
     let document = Document::read(&asset.main)?;
     if !document.version().starts_with('2') {
@@ -122,6 +140,9 @@ fn model(item: &Item, asset: &Asset, names: &mut Names) -> Result<Plan> {
     }
     // Quarry turns WebP pictures into PNG files itself.
     let unknown = |name: &&str| !EXTENSIONS.contains(name) && *name != "EXT_texture_webp";
+    if options.blender && document.required().contains(&"KHR_draco_mesh_compression") {
+        return Ok(converted(item, asset, format, options, names));
+    }
     if let Some(name) = document.required().into_iter().find(unknown) {
         let what = match name {
             "KHR_draco_mesh_compression" => "Its meshes are compressed with Draco",
@@ -162,21 +183,6 @@ fn model(item: &Item, asset: &Asset, names: &mut Names) -> Result<Plan> {
     Ok(plan)
 }
 
-/// The ending that a picture keeps if it can go into the engine as it is.
-fn as_is(file: &Path, size: Option<u32>, options: &Options) -> Option<&'static str> {
-    let fits = match (size, options.largest) {
-        (Some(size), Some(largest)) => size <= largest,
-        (None, Some(_)) => false,
-        (_, None) => true,
-    };
-    let format = Format::of(&file.to_string_lossy())?;
-    match format.id {
-        "png" if fits => Some(".png"),
-        "jpg" if fits => Some(".jpg"),
-        _ => None,
-    }
-}
-
 fn picture(asset: &Asset, format: &Format, options: &Options, names: &mut Names) -> Plan {
     let mut plan = Plan::default();
     match as_is(&asset.main, asset.longest, options) {
@@ -197,13 +203,9 @@ fn picture(asset: &Asset, format: &Format, options: &Options, names: &mut Names)
     plan
 }
 
-fn sky(item: &Item, asset: &Asset, options: &Options, names: &mut Names) -> Plan {
+fn sky(asset: &Asset, options: &Options, names: &mut Names) -> Plan {
     let mut plan = Plan::default();
-    if let (Some(width), Some(height)) = (item.details.asset.width, item.details.asset.height) {
-        if width != height * 2 {
-            plan.loss("It is not twice as wide as high, so the sky will look stretched.");
-        }
-    }
+    asset.say_stretched(&mut plan);
     let largest = options.largest.unwrap_or(WIDEST_SKY).min(WIDEST_SKY);
     let target = match as_is(&asset.main, asset.longest, options) {
         Some(ending) => {
@@ -242,109 +244,57 @@ fn quoted(text: &str) -> String {
 
 fn material(asset: &Asset, options: &Options, names: &mut Names) -> Result<Plan> {
     let mut plan = Plan::default();
-    let maps = Surfaces::of(asset, &mut plan);
+    asset.say_missing(&mut plan);
+    let look = Look::of_material(asset, options);
+    let maps = Surfaces::of(&look.textures, &mut plan);
     let mut fields: Vec<String> = Vec::new();
-    let mut params = [0.0, USUAL_ROUGHNESS, 1.0, 1.0];
-    let mut transparency = "None";
+    let add = |plan: &mut Plan, names: &mut Names, slot: &'static str, suffix: &str, ready: Ready| {
+        let target = names.take(slot, "images", &format!("{}{suffix}", asset.name), ready.ending);
+        plan.step(&target, ready.make);
+        quoted(&target.path)
+    };
 
-    let name_of = |suffix: &str| format!("{}{suffix}", asset.name);
-    match (&maps.color, &maps.opacity) {
-        (Some(color), None) => {
-            let copy = as_is(color.file, color.longest, options);
-            let target = names.take("color", "images", asset.name, copy.unwrap_or(".png"));
-            plan.step(&target, match copy {
-                Some(_) => Make::Copy(color.file.into()),
-                None => Make::Picture(Recipe::same(color.file, true, options.largest)),
-            });
-            fields.push(format!("texture: Some({})", quoted(&target.path)));
-        }
-        (color, Some(opacity)) => {
-            let mut recipe = match color {
-                Some(color) => Recipe::same(color.file, true, options.largest),
-                None => Recipe {
-                    channels: [Fill::Value(255), Fill::Value(255), Fill::Value(255)],
-                    alpha: None,
-                    is_color: true,
-                    largest: options.largest,
-                },
-            };
-            recipe.alpha = Some(opacity.fill());
-            let target = names.take("color", "images", asset.name, ".png");
-            plan.step(&target, Make::Picture(recipe));
+    if let Some(color) = maps.ready_color(options) {
+        if maps.opacity.is_some() {
             plan.info("The opacity map goes into the color texture.");
-            fields.push(format!("texture: Some({})", quoted(&target.path)));
-            transparency = match options.transparency {
-                Transparency::Holes => "Cutout(0.5)",
-                Transparency::Glass => "Blend",
-            };
         }
-        (None, None) => {}
+        fields.push(format!("texture: Some({})", add(&mut plan, names, "color", "", color)));
     }
-
-    if let Some(normal) = &maps.normal {
-        let down = maps.green(options, &mut plan) == Green::Down;
-        let copy = as_is(normal.file, normal.longest, options).filter(|_| !down);
-        let target = names.take("normal", "images", &name_of("_normal"), copy.unwrap_or(".png"));
-        plan.step(&target, match copy {
-            Some(_) => Make::Copy(normal.file.into()),
-            None if down => Make::Picture(Recipe::flipped(normal.file, options.largest)),
-            None => Make::Picture(Recipe::same(normal.file, false, options.largest)),
-        });
-        fields.push(format!("normal_texture: Some({})", quoted(&target.path)));
+    if let Some(normal) = maps.ready_normal(Green::Up, options, &mut plan) {
+        fields.push(format!("normal_texture: Some({})", add(&mut plan, names, "normal", "_normal", normal)));
     }
-
-    // Occlusion, roughness and metal in red, green and blue.
-    if let Some(recipe) = maps.packed(options.largest) {
-        if maps.metallic.is_some() {
-            params[0] = 1.0;
-        }
-        if maps.roughness.is_some() {
-            params[1] = 1.0;
-        }
-        let ready = maps.ready_as(Map::Orm).and_then(|map| Some((map, as_is(map.file, map.longest, options)?)));
-        let target = names.take("surface", "images", &name_of("_surface"), ready.map_or(".png", |(_, ending)| ending));
-        plan.step(&target, match ready {
-            Some((map, _)) => Make::Copy(map.file.into()),
-            None => Make::Picture(recipe),
-        });
-        if ready.is_none() {
+    if let Some(surface) = maps.ready_packed(options) {
+        if matches!(surface.make, Make::Picture(_)) {
             plan.info("Occlusion, roughness and metal go into one texture.");
         }
-        fields.push(format!("surface_texture: Some({})", quoted(&target.path)));
+        fields.push(format!("surface_texture: Some({})", add(&mut plan, names, "surface", "_surface", surface)));
     }
-
-    if let Some(height) = &maps.height {
-        if options.depth > 0.0 {
-            let copy = as_is(height.file, height.longest, options).filter(|_| height.channel == Channel::All);
-            let target = names.take("height", "images", &name_of("_height"), copy.unwrap_or(".png"));
-            plan.step(&target, match copy {
-                Some(_) => Make::Copy(height.file.into()),
-                None => Make::Picture(height.gray(options.largest)),
-            });
-            fields.push(format!("height_texture: Some({})", quoted(&target.path)));
+    match maps.ready_height(options) {
+        Some(height) if options.depth > 0.0 => {
+            fields.push(format!("height_texture: Some({})", add(&mut plan, names, "height", "_height", height)));
             fields.push(format!("// The second number is the depth of the heights in meters.\n    extra: (0, {}, 0, 0)", options.depth));
-        } else {
-            plan.info("The height map is left out, because its depth is 0.");
         }
+        Some(_) => plan.info("The height map is left out, because its depth is 0."),
+        None => {}
     }
-
-    if let Some(emission) = &maps.emission {
-        let copy = as_is(emission.file, emission.longest, options);
-        let target = names.take("emission", "images", &name_of("_emission"), copy.unwrap_or(".png"));
-        plan.step(&target, match copy {
-            Some(_) => Make::Copy(emission.file.into()),
-            None => Make::Picture(Recipe::same(emission.file, true, options.largest)),
-        });
-        fields.push(format!("emissive: (1, 1, 1),\n    emissive_texture: Some({})", quoted(&target.path)));
+    if let Some(emission) = maps.ready_emission(options) {
+        let path = add(&mut plan, names, "emission", "_emission", emission);
+        fields.push(format!("emissive: (1, 1, 1),\n    emissive_texture: Some({path})"));
     }
-
     if maps.specular {
         plan.loss("The engine knows no specular maps, so that one is left out.");
     }
-    let [metallic, roughness, normal, occlusion] = params;
+
+    let metallic = if maps.metallic.is_some() { 1.0 } else { 0.0 };
+    let roughness = if maps.roughness.is_some() { 1.0 } else { USUAL_ROUGHNESS };
+    let transparency = match look.cutoff {
+        Some(cutoff) => format!("Cutout({cutoff:?})"),
+        None if look.transparent => "Blend".into(),
+        None => "None".into(),
+    };
     let text = format!(
         "(\n    color: (1, 1, 1, 1),\n    // Metallic, roughness, strength of the normal map and of the occlusion.\n    \
-         params: ({metallic}, {roughness}, {normal}, {occlusion}),\n    {},\n    transparency: {transparency},\n)\n",
+         params: ({metallic}, {roughness}, 1, 1),\n    {},\n    transparency: {transparency},\n)\n",
         fields.join(",\n    ")
     );
     let target = names.take("material", "materials", asset.name, ".material.ron");

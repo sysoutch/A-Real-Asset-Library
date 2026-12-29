@@ -97,6 +97,7 @@ fn main() {
             programs::connect_project,
             programs::disconnect_project,
             programs::open_project,
+            programs::show_in_program,
             programs::imports,
             programs::imports_of_asset,
             programs::import_history,

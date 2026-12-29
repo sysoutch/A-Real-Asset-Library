@@ -16,14 +16,17 @@ const PART: &str = "quarry-part";
 /// What a file is called while the one that replaces it is not in its place yet.
 const OLD: &str = "quarry-old";
 /// Large pictures take a lot of memory, so there are never many at once.
-const AT_ONCE: usize = 3;
+pub const AT_ONCE: usize = 3;
 
-fn write(make: &Make, to: &Path) -> Result<()> {
+pub fn write(make: &Make, to: &Path) -> Result<()> {
     let bytes = match make {
         Make::Copy(from) => {
             fs::copy(from, to).map_err(|error| Error::file("copy", from, error))?;
             return allow_changes(to);
         }
+        Make::Converted(conversion) => return conversion.take(to),
+        // `Growth::steps` takes its place before.
+        Make::Grown(_) => return Err(Error::Invalid("Unreal did not get to this asset.".into())),
         Make::Text(text) => text.clone().into_bytes(),
         Make::Picture(recipe) => recipe.make()?,
         Make::Developed { from, largest } => sky(from, *largest)?,
@@ -153,7 +156,7 @@ mod tests {
     fn plan(steps: &[(&str, Make, bool)]) -> Plan {
         let mut plan = Plan::default();
         for (path, make, replaces) in steps {
-            plan.step(&Target { slot: "x", path: path.to_string(), replaces: *replaces }, make.clone());
+            plan.step(&Target { slot: "x".into(), path: path.to_string(), replaces: *replaces }, make.clone());
         }
         plan
     }

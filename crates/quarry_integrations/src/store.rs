@@ -5,12 +5,14 @@ use std::path::{Path, PathBuf};
 
 use quarry_core::assets::{self, join};
 use quarry_core::copies::hash;
+use quarry_core::formats::{Format, FORMATS};
 use quarry_core::{collections, export, locate, milliseconds, now, settings, Error, Result};
-use rusqlite::{params, Connection as Db};
+use rusqlite::{params, Connection as Db, OptionalExtension};
 use serde::Serialize;
 
+use crate::convert::opens;
 use crate::plan::Plan;
-use crate::{all, by_id, Installation, Item, Options, Program};
+use crate::{all, by_id, BLENDER, Installation, Item, Options, Program};
 
 /// A project of a program that belongs to a project in Quarry.
 #[derive(Debug, Clone, Serialize)]
@@ -20,6 +22,8 @@ pub struct Connection {
     pub collection_id: i64,
     pub program: String,
     pub program_name: &'static str,
+    /// What is left to do there after an import.
+    pub after: Option<&'static str>,
     pub path: PathBuf,
     pub name: String,
     /// Those of the last import.
@@ -38,6 +42,7 @@ pub fn connections(db: &Db) -> Result<Vec<Connection>> {
             id: row.get(0)?,
             collection_id: row.get(1)?,
             program_name: by_id(&program).map_or("", |program| program.about().name),
+            after: by_id(&program).ok().and_then(|program| program.about().after),
             program,
             there: Path::new(&path).is_dir(),
             path: path.into(),
@@ -105,6 +110,8 @@ pub struct Known {
     #[serde(flatten)]
     pub about: &'static crate::About,
     pub installations: Vec<Installation>,
+    /// The formats that it can show, see [`Program::shows`].
+    pub shows: Vec<&'static str>,
     /// The one that the user picked, or else the newest.
     pub chosen: Option<Installation>,
     pub by_hand: bool,
@@ -129,7 +136,13 @@ pub fn choose(db: &Db, program: &str, path: Option<&Path>) -> Result<()> {
     settings::set(db, &choice_key(program), &path.map(|path| path.to_string_lossy()).unwrap_or_default())
 }
 
+/// Whether a program can open a file, by itself or after Blender converted it.
+fn is_shown(program: &dyn Program, format: &Format, blender: bool) -> bool {
+    program.shows(format) || (blender && program.bridge().is_some() && opens(format))
+}
+
 pub fn programs(db: &Db) -> Result<Vec<Known>> {
+    let blender = chosen(db, by_id(BLENDER)?)?.is_some();
     all()
         .iter()
         .map(|program| {
@@ -137,7 +150,8 @@ pub fn programs(db: &Db) -> Result<Vec<Known>> {
             let installations = program.installations();
             let chosen = chosen(db, *program)?.and_then(|path| Installation::of(&path, about.tested));
             let by_hand = chosen.is_some() && chosen != installations.first().cloned();
-            Ok(Known { about, installations, chosen, by_hand })
+            let shows = FORMATS.iter().filter(|format| is_shown(*program, format, blender)).map(|format| format.id).collect();
+            Ok(Known { about, installations, shows, chosen, by_hand })
         })
         .collect()
 }
@@ -166,7 +180,12 @@ pub fn items(db: &Db, ids: &[i64]) -> Result<Vec<Item>> {
                     links.insert(name, source.path);
                 }
             }
-            Ok(Item { details, links })
+            let mut find = db.prepare_cached(
+                "SELECT tags.name FROM asset_tags JOIN tags ON tags.id = tag_id WHERE asset_id = ?1 ORDER BY tags.name",
+            )?;
+            let tags = find.query_map([id], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let note = db.query_row("SELECT text FROM notes WHERE asset_id = ?1", [id], |row| row.get(0)).optional()?;
+            Ok(Item { details, links, looks: Vec::new(), tags, note: note.unwrap_or_default() })
         })
         .collect()
 }
@@ -312,7 +331,7 @@ pub fn prints(item: &Item, plan: &Plan, project: &Path) -> Result<(Vec<Print>, V
         Print::take(Path::new(&path), path.clone(), "").ok()
     });
     let written = plan.steps.iter().map(|step| {
-        Print::take(&project.join(&step.target.path), step.target.path.clone(), step.target.slot)
+        Print::take(&project.join(&step.target.path), step.target.path.clone(), &step.target.slot)
     });
     Ok((sources.collect(), written.collect::<Result<_>>()?))
 }

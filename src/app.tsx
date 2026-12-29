@@ -28,7 +28,7 @@ function useBackend() {
     ];
     // Listening first, so that nothing is missed in between.
     void Promise.all(stops)
-      .then(() => Promise.all([load(), useCollections.getState().load(), useConnections.getState().load(), useBrowse.getState().refresh(), api.scanStatus().then(setScan)]))
+      .then(() => Promise.all([load(), useCollections.getState().load(), useConnections.getState().load(), useConnections.getState().loadPrograms(), useBrowse.getState().refresh(), api.scanStatus().then(setScan)]))
       .catch(() => {})
       .finally(() => void api.windowReady());
     return () => stops.forEach((stop) => void stop.then((end) => end()));

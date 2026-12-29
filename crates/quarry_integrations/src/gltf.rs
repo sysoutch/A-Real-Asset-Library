@@ -5,11 +5,14 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine;
 use image::DynamicImage;
+use quarry_core::maps::Map;
 use quarry_core::pictures::open;
 use quarry_core::{Error, Result};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::pictures::png;
+use crate::textures::Look;
+use crate::Item;
 
 const JSON: u32 = 0x4E4F_534A;
 const BIN: u32 = 0x004E_4942;
@@ -129,6 +132,115 @@ impl Document {
             self.named(name).filter(|uri| find(&self.folder, uri, links).is_none()).collect()
         };
         (gone("buffers"), gone("images"))
+    }
+}
+
+/// The name that Blender gives to a material without one.
+fn name_of(material: &Value, index: usize) -> String {
+    material["name"].as_str().filter(|name| !name.is_empty()).map_or_else(|| format!("Material_{index}"), str::to_string)
+}
+
+impl Document {
+    /// The materials of a model. Pictures inside of the file go into `folder`.
+    pub fn looks(item: &Item, folder: &Path) -> Result<Vec<Look>> {
+        let from = PathBuf::from(&item.details.full_path);
+        let document = Self::read(&from)?;
+        let folder = folder.join(item.details.asset.id.to_string());
+        let pack = Pack { from, links: item.links.clone() };
+        let pictures = list(&document.json, "images").iter().enumerate();
+        let pictures: Vec<Option<PathBuf>> = pictures
+            .map(|(index, image)| document.picture_file(&pack, image, &folder.join(format!("{index}"))).ok())
+            .collect();
+        let picture = |map: &Value| {
+            let texture = &document.json["textures"][map["index"].as_u64()? as usize];
+            let source = texture["source"].as_u64().or(texture["extensions"][WEBP]["source"].as_u64())?;
+            pictures.get(source as usize)?.clone()
+        };
+        let materials = list(&document.json, "materials").iter().enumerate();
+        let painted = document.painted();
+        let looks = materials.map(|(index, material)| Look {
+            painted: painted.contains(&(index as u64)),
+            ..look(material, name_of(material, index), &picture)
+        });
+        Ok(looks.collect())
+    }
+
+    /// The materials of shapes whose points have colors.
+    fn painted(&self) -> Vec<u64> {
+        let shapes = list(&self.json, "meshes").iter().flat_map(|mesh| list(mesh, "primitives"));
+        let painted = shapes.filter(|shape| !shape["attributes"]["COLOR_0"].is_null());
+        painted.filter_map(|shape| shape["material"].as_u64()).collect()
+    }
+
+    /// Where a picture is as a file. One that is inside of the model is written to `to`.
+    fn picture_file(&self, pack: &Pack, image: &Value, to: &Path) -> Result<PathBuf> {
+        let lost = || damaged(&pack.from);
+        let bytes = match (image["uri"].as_str(), image["bufferView"].as_u64()) {
+            (Some(uri), _) if !uri.starts_with("data:") => {
+                return find(&self.folder, &decode(uri), &pack.links).ok_or_else(lost);
+            }
+            (Some(uri), _) => pack.load(&self.folder, uri)?,
+            (None, Some(view)) => {
+                let view = &self.json["bufferViews"][view as usize];
+                let number = |name: &str| view[name].as_u64().unwrap_or(0) as usize;
+                let start = number("byteOffset");
+                let buffer = &self.json["buffers"][number("buffer")];
+                let data = match buffer["uri"].as_str() {
+                    Some(uri) => pack.load(&self.folder, uri)?,
+                    None => self.bin.clone(),
+                };
+                data.get(start..start + number("byteLength")).ok_or_else(lost)?.to_vec()
+            }
+            (None, None) => return Err(lost()),
+        };
+        let (bytes, ending) = match &bytes {
+            bytes if bytes.starts_with(b"\x89PNG") => (bytes.clone(), "png"),
+            bytes if bytes.starts_with(b"\xFF\xD8\xFF") => (bytes.clone(), "jpg"),
+            other => (convert(other, &pack.from)?, "png"),
+        };
+        let to = to.with_extension(ending);
+        let write = || {
+            std::fs::create_dir_all(to.parent().unwrap_or(&to))?;
+            std::fs::write(&to, &bytes)
+        };
+        write().map_err(|error| Error::file("write", &to, error))?;
+        Ok(to)
+    }
+}
+
+/// A material of glTF in the words that all programs share.
+fn look(material: &Value, name: String, picture: &dyn Fn(&Value) -> Option<PathBuf>) -> Look {
+    let pbr = &material["pbrMetallicRoughness"];
+    let numbers = |value: &Value| value.as_array().map(|all| all.iter().filter_map(Value::as_f64).collect::<Vec<_>>());
+    let surface = picture(&pbr["metallicRoughnessTexture"]);
+    let occlusion = picture(&material["occlusionTexture"]);
+    let maps = match (surface, occlusion) {
+        (Some(surface), Some(occlusion)) if surface == occlusion => vec![(Map::Orm, Some(surface))],
+        // Occlusion is in the red of its picture, whatever else is in there.
+        (surface, occlusion) => vec![(Map::MetallicRoughness, surface), (Map::Occlusion, occlusion)],
+    };
+    let single = [
+        (Map::BaseColor, picture(&pbr["baseColorTexture"])),
+        (Map::NormalGl, picture(&material["normalTexture"])),
+        (Map::Emission, picture(&material["emissiveTexture"])),
+    ];
+    let textures = single.into_iter().chain(maps).filter_map(|(map, file)| Some((map, file?, None))).collect();
+    let mode = material["alphaMode"].as_str().unwrap_or("OPAQUE");
+    let strength = material["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"].as_f64().unwrap_or(1.0);
+    let repeat = numbers(&pbr["baseColorTexture"]["extensions"]["KHR_texture_transform"]["scale"]);
+    Look {
+        name,
+        painted: false,
+        textures,
+        color: numbers(&pbr["baseColorFactor"]).and_then(|color| color.try_into().ok()),
+        metallic: Some(pbr["metallicFactor"].as_f64().unwrap_or(1.0)),
+        roughness: Some(pbr["roughnessFactor"].as_f64().unwrap_or(1.0)),
+        cutoff: (mode == "MASK").then(|| material["alphaCutoff"].as_f64().unwrap_or(0.5)),
+        transparent: mode == "BLEND",
+        scale: repeat.and_then(|scale| scale.try_into().ok()),
+        emission: numbers(&material["emissiveFactor"])
+            .and_then(|light| <[f64; 3]>::try_from(light).ok())
+            .map(|light| light.map(|part| part * strength)),
     }
 }
 
@@ -292,7 +404,7 @@ fn forget_webp(json: &mut Value) {
         if source.is_number() {
             texture.insert("source".into(), source);
         }
-        let mut others = texture.get("extensions").and_then(Value::as_object).cloned().unwrap_or_else(Map::new);
+        let mut others = texture.get("extensions").and_then(Value::as_object).cloned().unwrap_or_default();
         others.remove(WEBP);
         match others.is_empty() {
             true => texture.remove("extensions"),

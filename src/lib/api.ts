@@ -241,10 +241,12 @@ export interface Storage {
 export interface Program {
   id: ProgramId;
   name: string;
-  /** The newest version that Quarry was tried with. */
+  /** The newest version that Quarry was tried with. Empty if nobody could try it yet. */
   tested: string;
-  /** What a project of it is. */
-  project: string;
+  /** What a project of it is. `null` if Quarry only opens files in it. */
+  project: string | null;
+  /** The formats of files that it can open. */
+  shows: string[];
   installations: Installation[];
   /** The one that Quarry starts. */
   chosen: Installation | null;
@@ -258,7 +260,7 @@ export interface Installation {
   untested: boolean;
 }
 
-export type ProgramId = "aRealEngine";
+export type ProgramId = "aRealEngine" | "blender" | "unity" | "unreal" | "cinema4d" | "max" | "sketchup";
 
 /** A project of a program that belongs to a project in Quarry. */
 export interface Connection {
@@ -266,6 +268,8 @@ export interface Connection {
   collectionId: number;
   program: ProgramId;
   programName: string;
+  /** What is left to do there after an import. */
+  after: string | null;
   path: string;
   name: string;
   options: ImportOptions;
@@ -414,14 +418,15 @@ export const api = {
     invoke<Connection>("connect_project", { program, path, collection }),
   disconnectProject: (id: number) => invoke<void>("disconnect_project", { id }),
   openProject: (id: number) => invoke<void>("open_project", { id }),
+  showInProgram: (program: ProgramId, id: number) => invoke<void>("show_in_program", { program, id }),
   imports: (connection: number) => invoke<Import[]>("imports", { connection }),
   importsOfAsset: (id: number) => invoke<Import[]>("imports_of_asset", { id }),
   importHistory: (connection: number) => invoke<ImportEvent[]>("import_history", { connection }),
   checkImport: (connection: number, ids: number[], options: ImportOptions) =>
     invoke<CheckedImport[]>("check_import", { connection, ids, options }),
-  importAssets: (connection: number, ids: number[], options: ImportOptions, then: (done: number, name: string) => void) => {
-    const onProgress = new Channel<[number, string]>();
-    onProgress.onmessage = ([done, name]) => then(done, name);
+  importAssets: (connection: number, ids: number[], options: ImportOptions, then: (done: number, total: number, name: string) => void) => {
+    const onProgress = new Channel<[number, number, string]>();
+    onProgress.onmessage = ([done, total, name]) => then(done, total, name);
     return invoke<ImportReport>("import_assets", { connection, ids, options, onProgress });
   },
   stopImport: () => invoke<void>("stop_import"),

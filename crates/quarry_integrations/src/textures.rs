@@ -10,11 +10,101 @@ use quarry_core::formats::Format;
 use quarry_core::maps::{guess, Channel, Map};
 use quarry_core::milliseconds;
 use quarry_core::pictures::open;
+use quarry_core::unity::Dress;
 use rayon::prelude::*;
 
 use crate::pictures::{green, Fill, Green, Recipe};
-use crate::plan::Plan;
-use crate::{Item, Normals, Options};
+use crate::plan::{Make, Plan};
+use crate::{Item, Normals, Options, Transparency};
+
+/// A texture, what it is for, and its longer side.
+pub type Texture = (Map, PathBuf, Option<u32>);
+
+/// A material: its maps, and the numbers that go with them.
+#[derive(Debug, Clone, Default)]
+pub struct Look {
+    /// What it is called in the model.
+    pub name: String,
+    pub textures: Vec<Texture>,
+    pub color: Option<[f64; 4]>,
+    pub metallic: Option<f64>,
+    pub roughness: Option<f64>,
+    /// Pixels that are less solid than this are holes.
+    pub cutoff: Option<f64>,
+    pub transparent: bool,
+    /// How often the textures repeat.
+    pub scale: Option<[f64; 2]>,
+    /// The light that it gives off, times the emission map.
+    pub emission: Option<[f64; 3]>,
+    /// Whether the points of the model have colors, which count times the others.
+    pub painted: bool,
+}
+
+impl Look {
+    /// The material of a Unity pack, for a model in it.
+    pub fn of_dress(dress: &Dress, root: &str) -> Self {
+        Self {
+            name: dress.name.clone(),
+            textures: dress.textures.iter().map(|one| (one.map, join(root, &one.path).into(), None)).collect(),
+            color: dress.color,
+            metallic: dress.metallic,
+            roughness: dress.smoothness.map(|smooth| 1.0 - smooth),
+            cutoff: dress.cutoff,
+            transparent: dress.transparent,
+            scale: dress.textures.first().map(|one| one.scale).filter(|scale| *scale != [1.0, 1.0]),
+            emission: None,
+            painted: false,
+        }
+    }
+
+    /// The material that an asset is, with what the user wants of its opacity map.
+    pub fn of_material(asset: &Asset, options: &Options) -> Self {
+        let has_opacity = asset.textures.iter().any(|(map, ..)| map.parts().iter().any(|(_, part)| *part == Map::Opacity));
+        Self {
+            name: asset.name.into(),
+            textures: asset.textures.clone(),
+            cutoff: (has_opacity && options.transparency == Transparency::Holes).then_some(0.5),
+            transparent: has_opacity && options.transparency == Transparency::Glass,
+            ..Self::default()
+        }
+    }
+}
+
+/// How to get a map as a file of its own.
+#[derive(Debug, Clone)]
+pub struct Ready {
+    pub make: Make,
+    /// Of the file, with its dot.
+    pub ending: &'static str,
+}
+
+impl Ready {
+    /// The file itself if other programs can read it and it is not too large.
+    fn of(file: &Path, longest: Option<u32>, options: &Options, recipe: impl FnOnce() -> Recipe) -> Self {
+        match as_is(file, longest, options) {
+            Some(ending) => Self { make: Make::Copy(file.into()), ending },
+            None => Self::png(recipe()),
+        }
+    }
+
+    pub fn png(recipe: Recipe) -> Self {
+        Self { make: Make::Picture(recipe), ending: ".png" }
+    }
+}
+
+/// The ending that a picture keeps if every program can read it as it is.
+pub fn as_is(file: &Path, size: Option<u32>, options: &Options) -> Option<&'static str> {
+    let fits = match (size, options.largest) {
+        (Some(size), Some(largest)) => size <= largest,
+        (None, Some(_)) => false,
+        (_, None) => true,
+    };
+    match Format::of(&file.to_string_lossy())?.id {
+        "png" if fits => Some(".png"),
+        "jpg" if fits => Some(".jpg"),
+        _ => None,
+    }
+}
 
 /// The files of an asset with full paths.
 pub struct Asset<'a> {
@@ -23,7 +113,7 @@ pub struct Asset<'a> {
     pub format: Option<&'static Format>,
     /// The longer side of the main file, if it is a picture.
     pub longest: Option<u32>,
-    textures: Vec<(Map, PathBuf, Option<u32>)>,
+    pub textures: Vec<Texture>,
     item: &'a Item,
 }
 
@@ -58,6 +148,39 @@ impl<'a> Asset<'a> {
             Some("cloud") => Some(Plan::blocked("Its file is not on this computer. Open it once to download it.")),
             _ if details.asset.faulty => Some(Plan::blocked("Its file is damaged.")),
             _ => None,
+        }
+    }
+
+    /// Textures of a material that are gone.
+    pub fn say_missing(&self, plan: &mut Plan) {
+        let missing: Vec<&str> =
+            self.item.details.textures.iter().filter(|map| map.missing).map(|map| map.path.as_str()).collect();
+        if !missing.is_empty() {
+            plan.loss(format!("Textures are missing, and left out: {}", missing.join(", ")));
+        }
+    }
+
+    /// A single picture for a program that reads some formats, and its ending.
+    pub fn ready_picture(&self, reads: &[&str], options: &Options, plan: &mut Plan) -> (Make, String) {
+        let fits = options.largest.is_none_or(|largest| self.longest.is_some_and(|longest| longest <= largest));
+        let known = self.format.filter(|format| reads.contains(&format.id));
+        if let Some(format) = known.filter(|_| fits) {
+            return (Make::Copy(self.main.clone()), format!(".{}", format.endings[0]));
+        }
+        if let (None, Some(format)) = (known, self.format) {
+            plan.info(format!("{} becomes PNG.", format.label));
+        }
+        let mut recipe = Recipe::same(&self.main, !self.is_data(), options.largest);
+        recipe.alpha = Some(Fill::from(&self.main, Channel::Alpha));
+        (Make::Picture(recipe), ".png".into())
+    }
+
+    /// Skies of six sides look wrong around a ball.
+    pub fn say_stretched(&self, plan: &mut Plan) {
+        if let (Some(width), Some(height)) = (self.item.details.asset.width, self.item.details.asset.height) {
+            if width != height * 2 {
+                plan.loss("It is not twice as wide as high, so the sky will look stretched.");
+            }
         }
     }
 
@@ -106,14 +229,9 @@ pub struct Surfaces<'a> {
 }
 
 impl<'a> Surfaces<'a> {
-    pub fn of(asset: &'a Asset, plan: &mut Plan) -> Self {
+    pub fn of(textures: &'a [Texture], plan: &mut Plan) -> Self {
         let mut maps = Self::default();
-        let missing: Vec<&str> =
-            asset.item.details.textures.iter().filter(|map| map.missing).map(|map| map.path.as_str()).collect();
-        if !missing.is_empty() {
-            plan.loss(format!("Textures are missing, and left out: {}", missing.join(", ")));
-        }
-        for (whole, file, longest) in &asset.textures {
+        for (whole, file, longest) in textures {
             if Format::of(&file.to_string_lossy()).is_some_and(|format| !format.is_drawn()) {
                 plan.loss(format!("{} cannot be read, and is left out.", file.display()));
                 continue;
@@ -140,6 +258,59 @@ impl<'a> Surfaces<'a> {
             }
         }
         maps
+    }
+
+    /// The color, with the opacity map in its alpha.
+    pub fn ready_color(&self, options: &Options) -> Option<Ready> {
+        let same = |color: &Part| Recipe::same(color.file, true, options.largest);
+        match (&self.color, &self.opacity) {
+            (Some(color), None) => Some(Ready::of(color.file, color.longest, options, || same(color))),
+            (color, Some(opacity)) => {
+                let white = || Recipe {
+                    channels: [Fill::Value(255), Fill::Value(255), Fill::Value(255)],
+                    alpha: None,
+                    is_color: true,
+                    largest: options.largest,
+                };
+                let mut recipe = color.as_ref().map_or_else(white, same);
+                recipe.alpha = Some(opacity.fill());
+                Some(Ready::png(recipe))
+            }
+            (None, None) => None,
+        }
+    }
+
+    /// The normal map with green the way that a program wants it.
+    pub fn ready_normal(&self, wanted: Green, options: &Options, plan: &mut Plan) -> Option<Ready> {
+        let normal = self.normal.as_ref()?;
+        if self.green(options, plan) != wanted {
+            return Some(Ready::png(Recipe::flipped(normal.file, options.largest)));
+        }
+        Some(Ready::of(normal.file, normal.longest, options, || Recipe::same(normal.file, false, options.largest)))
+    }
+
+    /// Occlusion, roughness and metal in red, green and blue.
+    pub fn ready_packed(&self, options: &Options) -> Option<Ready> {
+        let recipe = self.packed(options.largest)?;
+        let ready = self.ready_as(Map::Orm);
+        let copy = ready.and_then(|map| Some((map, as_is(map.file, map.longest, options)?)));
+        Some(match copy {
+            Some((map, ending)) => Ready { make: Make::Copy(map.file.into()), ending },
+            None => Ready::png(recipe),
+        })
+    }
+
+    pub fn ready_height(&self, options: &Options) -> Option<Ready> {
+        let height = self.height.as_ref()?;
+        Some(match height.channel {
+            Channel::All => Ready::of(height.file, height.longest, options, || height.gray(options.largest)),
+            _ => Ready::png(height.gray(options.largest)),
+        })
+    }
+
+    pub fn ready_emission(&self, options: &Options) -> Option<Ready> {
+        let emission = self.emission.as_ref()?;
+        Some(Ready::of(emission.file, emission.longest, options, || Recipe::same(emission.file, true, options.largest)))
     }
 
     /// The one file that has occlusion, roughness and metal exactly as `map` has them.
@@ -209,6 +380,9 @@ pub fn look_ahead(items: &[&Item], options: &Options) {
         let details = &item.details;
         for map in details.textures.iter().filter(|map| map.map == Map::Normal && !map.missing) {
             found_green(Path::new(&join(&details.root, &map.path)));
+        }
+        for (_, file, _) in item.looks.iter().flat_map(|look| &look.textures).filter(|(map, ..)| *map == Map::Normal) {
+            found_green(file);
         }
     });
 }

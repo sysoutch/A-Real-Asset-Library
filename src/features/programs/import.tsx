@@ -35,6 +35,10 @@ const LEVELS: Record<CheckedImport["findings"][number]["level"], { icon: Icon; c
 
 const willRun = (one: CheckedImport) => one.action !== "skip" && one.action !== "impossible";
 
+/** A path with a slash at its end is a folder that the program itself will fill. */
+const isFolder = (file: CheckedImport["files"][number]) => file.path.endsWith("/");
+const amountOf = (files: CheckedImport["files"]) => countOf(files.length, files.every(isFolder) ? "folder" : "file");
+
 /** Work of the user in the project that an import would touch, or keeps away from. */
 function aboutChanges(one: CheckedImport): CheckedImport["findings"] {
   if (one.status !== "changedThere" && one.status !== "bothChanged") return [];
@@ -62,7 +66,7 @@ function Setting({ label, children }: { label: string; children: ReactNode }) {
 function Row({ one, room }: { one: CheckedImport; room: boolean }) {
   const [open, setOpen] = useState(false);
   const Sign = KIND_INFO[one.kind].icon;
-  const replaced = one.files.filter((file) => file.replaces).length;
+  const replaced = one.files.filter((file) => file.replaces);
   const findings = [...aboutChanges(one), ...one.findings];
   return (
     <li className="border-t py-2 first:border-t-0">
@@ -72,7 +76,7 @@ function Row({ one, room }: { one: CheckedImport; room: boolean }) {
         <span className={cn("shrink-0 text-xs", one.action === "impossible" ? "text-danger" : "text-ink-3")}>{ACTIONS[one.action]}</span>
         {one.files.length > 0 ? (
           <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className="data h-6 w-[74px] justify-end px-1.5 text-xs text-ink-3">
-            {countOf(one.files.length, "file")}
+            {amountOf(one.files)}
             <CaretDown size={10} weight="bold" className={cn("transition-transform", open && "rotate-180")} />
           </Button>
         ) : room && <span className="w-[74px]" />}
@@ -100,7 +104,7 @@ function Row({ one, room }: { one: CheckedImport; room: boolean }) {
           ))}
         </ul>
       )}
-      {!open && replaced > 0 && <p className="data mt-0.5 pl-[26px] text-xs text-ink-3">Replaces {countOf(replaced, "file")} that Quarry imported</p>}
+      {!open && replaced.length > 0 && <p className="data mt-0.5 pl-[26px] text-xs text-ink-3">Replaces {replaced.some(isFolder) ? "the files" : countOf(replaced.length, "file")} that Quarry imported</p>}
     </li>
   );
 }
@@ -112,7 +116,7 @@ export function Import({ connection, ids }: { connection: Connection; ids: numbe
   const [checked, setChecked] = useState<CheckedImport[] | null>(null);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [progress, setProgress] = useState<[number, string] | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const change = (part: Partial<ImportOptions>) => setOptions((now) => ({ ...now, ...part }));
 
@@ -140,14 +144,14 @@ export function Import({ connection, ids }: { connection: Connection; ids: numbe
   const uses = new Set(rows.flatMap((one) => one.uses));
   const running = rows.filter(willRun);
   const files = running.flatMap((one) => one.files);
-  const replaced = files.filter((file) => file.replaces).length;
+  const replaced = files.filter((file) => file.replaces);
   const known = rows.some((one) => one.status !== null && one.status !== "removed" && one.status !== "outdated");
   const several = ids.length > 1;
 
   const run = async () => {
-    setProgress([0, ""]);
+    setProgress({ done: 0, total: 1, name: "" });
     try {
-      setReport(await api.importAssets(connection.id, ids, options, (done, name) => setProgress([done, name])));
+      setReport(await api.importAssets(connection.id, ids, options, (done, total, name) => setProgress({ done, total, name })));
     } catch (problem) {
       setError(messageOf(problem));
     }
@@ -166,13 +170,13 @@ export function Import({ connection, ids }: { connection: Connection; ids: numbe
 
   if (report) return <Done report={report} connection={connection} className={wide} />;
   if (progress) {
-    const part = progress[0] / Math.max(ids.length, 1);
+    const part = progress.done / Math.max(progress.total, 1);
     return (
       <Dialog title={title} about={about} className={wide} onClose={() => void api.stopImport()} actions={<Button onClick={() => void api.stopImport()}>Stop</Button>}>
         <div role="progressbar" aria-label="Importing" aria-valuenow={Math.round(part * 100)} className="h-1.5 overflow-hidden rounded-full bg-active">
           <div className="h-full bg-chalk transition-[width] duration-100" style={{ width: `${Math.max(part, 0.02) * 100}%` }} />
         </div>
-        <p className="mt-2 truncate text-ink-2">{progress[1]}</p>
+        <p className="mt-2 truncate text-ink-2">{progress.name}</p>
       </Dialog>
     );
   }
@@ -185,11 +189,11 @@ export function Import({ connection, ids }: { connection: Connection; ids: numbe
       actions={
         <>
           <p className="mr-auto flex min-w-0 items-center gap-2 self-center text-ink-3">
-            {checking ? <><Spinner />Checking…</> : running.length === 0 ? "Nothing to import" : `Writes ${countOf(files.length, "file")}`}
+            {checking ? <><Spinner />Checking…</> : running.length === 0 ? "Nothing to import" : `Writes ${amountOf(files)}`}
           </p>
           <Button onClick={close}>Cancel</Button>
           <Button variant="primary" disabled={checking || error !== null || running.length === 0} onClick={() => void run()}>
-            {replaced > 0 ? `Import and replace ${countOf(replaced, "file")}` : several && running.length > 0 ? `Import ${countOf(running.length, "asset")}` : "Import"}
+            {replaced.length > 0 ? `Import and replace ${replaced.some(isFolder) ? countOf(replaced.length, "asset") : countOf(replaced.length, "file")}` : several && running.length > 0 ? `Import ${countOf(running.length, "asset")}` : "Import"}
           </Button>
         </>
       }
@@ -291,6 +295,8 @@ function Done({ report, connection, className }: { report: ImportReport; connect
           {parts.join(", ")}. {countOf(report.files, "file")} written into {connection.name}.
         </p>
       )}
+      {report.stopped && done === 0 && <p className="text-ink-2">Nothing was changed in {connection.name}.</p>}
+      {done > 0 && connection.after && <p className="mt-2 text-ink-2">{connection.after}</p>}
       {report.failed.length > 0 && (
         <div className="mt-3">
           <p className="font-medium">{countOf(report.failed.length, "asset")} could not be imported</p>

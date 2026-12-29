@@ -16,7 +16,7 @@ that Quarry knows lives in its own database, which can be deleted and built agai
 │ SQLite + FTS5                                              │
 └───────────────▲───────────────────────────────────────────┘
 ┌ crates/quarry_integrations ────────────────────────────────┐
-│ trait Program ← a_real_engine, later blender, unity …      │
+│ trait Program ← a_real_engine, blender, unity, unreal …    │
 └────────────────────────────────────────────────────────────┘
 ```
 

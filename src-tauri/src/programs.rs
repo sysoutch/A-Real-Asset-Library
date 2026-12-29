@@ -1,12 +1,12 @@
 //! Commands about other programs: their projects, and importing into them.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use quarry_core::{Error, Result};
-use quarry_integrations::import::{self, Checked, Report};
+use quarry_core::{assets, thumbs, Error, Result};
+use quarry_integrations::import::{self, Checked, Library, Report};
 use quarry_integrations::store::{self, Connection, Event, Import, Known, Recent};
-use quarry_integrations::{by_id, Options};
+use quarry_integrations::{by_id, Options, BLENDER};
 use tauri::ipc::Channel;
 use tauri::State;
 
@@ -58,9 +58,7 @@ pub fn open_project(app: State<App>, id: i64) -> Result<()> {
         (connection, chosen)
     };
     existing(&connection.path)?;
-    let program = chosen.ok_or_else(|| {
-        Error::NotFound(format!("{} was not found on this computer. Choose where it is in the settings.", connection.program_name))
-    })?;
+    let program = by_id(&connection.program)?.installation_for(&connection.path, chosen)?;
     let mut command = by_id(&connection.program)?.open(&program, &connection.path);
     command.spawn().map(drop).map_err(|error| Error::file("start", &program, error))
 }
@@ -89,9 +87,38 @@ pub fn import_history(app: State<App>, connection: i64) -> Result<Vec<Event>> {
     store::history(&app.db(), connection)
 }
 
+/// Gives an import what it needs from the rest of Quarry.
+fn with_library<T>(app: &App, work: impl FnOnce(&Library) -> Result<T>) -> Result<T> {
+    let blender = store::chosen(&app.db(), by_id(BLENDER)?)?;
+    work(&Library {
+        db: &|| app.db(),
+        // Without them, materials of models just stay plain.
+        dress: &|id| app.dress(id).unwrap_or_default(),
+        picture: &|id| picture(app, id),
+        blender,
+        unpacked: app.folders.unpacked(),
+    })
+}
+
+/// Opens an asset in a program, in a scene of its own.
+#[tauri::command(async)]
+pub fn show_in_program(app: State<App>, program: String, id: i64) -> Result<()> {
+    let program = by_id(&program)?;
+    let path = program.installation_for(Path::new(""), store::chosen(&app.db(), program)?)?;
+    let workshop = app.folders.opened().join(format!("{}-{id}", program.about().id));
+    with_library(&app, |library| import::show(library, program, &path, id, &workshop))
+}
+
+fn picture(app: &App, id: i64) -> Option<Vec<u8>> {
+    /// As large as the small tiles.
+    const SIDE: u32 = 320;
+    let source = assets::source(&app.db(), id).ok()?;
+    thumbs::get(&app.folders.pictures(), &source, SIDE).ok().map(|thumb| thumb.bytes)
+}
+
 #[tauri::command(async)]
 pub fn check_import(app: State<App>, connection: i64, ids: Vec<i64>, options: Options) -> Result<Vec<Checked>> {
-    import::check(&|| app.db(), connection, &ids, &options)
+    with_library(&app, |library| import::check(library, connection, &ids, &options))
 }
 
 #[tauri::command(async)]
@@ -100,12 +127,13 @@ pub fn import_assets(
     connection: i64,
     ids: Vec<i64>,
     options: Options,
-    on_progress: Channel<(usize, String)>,
+    on_progress: Channel<(usize, usize, String)>,
 ) -> Result<Report> {
     app.stop_import.store(false, Ordering::Relaxed);
-    import::import(&|| app.db(), connection, &ids, &options, &app.stop_import, &|done, name| {
-        on_progress.send((done, name.into())).ok();
-    })
+    let progress = |done: usize, total: usize, name: &str| {
+        on_progress.send((done, total, name.into())).ok();
+    };
+    with_library(&app, |library| import::import(library, connection, &ids, &options, &app.stop_import, &progress))
 }
 
 #[tauri::command(async)]

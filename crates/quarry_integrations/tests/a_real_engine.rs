@@ -1,93 +1,24 @@
 //! Whole imports into a project of A Real Engine.
 
-use std::path::Path;
-use std::sync::atomic::AtomicBool;
-use std::sync::Mutex;
+mod common;
 
-use image::{GrayImage, Luma, Rgb, RgbImage};
-use quarry_core::{assets, database, libraries, scan};
-use quarry_integrations::import::{check, import, Action, Checked, Report};
+use std::path::Path;
+
+use common::{color, gray, write, World};
+use quarry_core::assets;
+use quarry_integrations::import::Action;
 use quarry_integrations::store::{self, Status};
 use quarry_integrations::{Existing, Options};
-use rusqlite::Connection;
 use serde_json::json;
-use tempfile::TempDir;
 
-struct World {
-    db: Mutex<Connection>,
-    files: TempDir,
-    project: TempDir,
-    root: i64,
-    connection: i64,
-}
-
-fn write(folder: &Path, name: &str, bytes: impl AsRef<[u8]>) {
-    let path = folder.join(name);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, bytes).unwrap();
-}
-
-impl World {
-    /// `fill` puts files into the library.
-    fn new(fill: impl Fn(&Path)) -> Self {
-        let (files, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        fill(files.path());
-        write(project.path(), "project.ron", "(name: \"Island \\\"One\\\"\", two_d: false)");
-        let db = database::open_in_memory().unwrap();
-        let library = libraries::create(&db, "Own").unwrap();
-        let root = libraries::add_root(&db, library, files.path()).unwrap();
-        let connection = store::connect(&db, "aRealEngine", project.path(), None).unwrap();
-        let world = Self { db: Mutex::new(db), files, project, root, connection };
-        world.scan();
-        world
-    }
-
-    fn scan(&self) {
-        scan::scan(&mut self.db.lock().unwrap(), self.root, false, &AtomicBool::new(false), &mut |_| {}).unwrap();
-    }
-
-    fn id(&self, name: &str) -> i64 {
-        let db = self.db.lock().unwrap();
-        db.query_row("SELECT id FROM assets WHERE name = ?1 AND NOT missing", [name], |row| row.get(0)).unwrap()
-    }
-
-    fn check(&self, name: &str, options: &Options) -> Checked {
-        check(&|| self.db.lock().unwrap(), self.connection, &[self.id(name)], options).unwrap().pop().unwrap()
-    }
-
-    fn import(&self, name: &str, options: &Options) -> Report {
-        let stop = AtomicBool::new(false);
-        import(&|| self.db.lock().unwrap(), self.connection, &[self.id(name)], options, &stop, &|_, _| {}).unwrap()
-    }
-
-    fn status(&self, name: &str) -> Status {
-        let id = self.id(name);
-        let db = self.db.lock().unwrap();
-        let connection = store::connection(&db, self.connection).unwrap();
-        store::import_of(&db, &connection, id).unwrap().unwrap().status
-    }
-
-    fn text(&self, path: &str) -> String {
-        std::fs::read_to_string(self.project.path().join(path)).unwrap()
-    }
-
-    /// The color of a pixel of a picture in the project.
-    fn pixel(&self, path: &str) -> [u8; 4] {
-        image::open(self.project.path().join(path)).unwrap().into_rgba8().get_pixel(1, 1).0
-    }
-}
-
-fn gray(folder: &Path, name: &str, value: u8) {
-    GrayImage::from_pixel(4, 4, Luma([value])).save(folder.join(name)).unwrap();
-}
-
-fn color(folder: &Path, name: &str, value: [u8; 3]) {
-    RgbImage::from_pixel(4, 4, Rgb(value)).save(folder.join(name)).unwrap();
+fn world(fill: impl Fn(&Path)) -> World {
+    let project = "(name: \"Island \\\"One\\\"\", two_d: false)";
+    World::new("aRealEngine", |folder| write(folder, "project.ron", project), fill)
 }
 
 #[test]
 fn a_material_is_made_of_its_maps() {
-    let world = World::new(|folder| {
+    let world = world(|folder| {
         color(folder, "Leaf_BaseColor.png", [10, 120, 30]);
         color(folder, "Leaf_NormalDX.png", [100, 50, 250]);
         gray(folder, "Leaf_Glossiness.png", 55);
@@ -126,7 +57,7 @@ fn a_material_is_made_of_its_maps() {
 
 #[test]
 fn an_import_notices_what_changed_since() {
-    let world = World::new(|folder| color(folder, "poster.png", [1, 2, 3]));
+    let world = world(|folder| color(folder, "poster.png", [1, 2, 3]));
     // Somebody else's file with the same name.
     write(world.project.path(), "images/poster.png", "mine");
     let options = Options::default();
@@ -159,7 +90,7 @@ fn an_import_notices_what_changed_since() {
 
 #[test]
 fn models_are_checked_and_packed() {
-    let world = World::new(|folder| {
+    let world = world(|folder| {
         let model = |extra: serde_json::Value| {
             let mut json = json!({ "asset": { "version": "2.0" }, "scenes": [{ "nodes": [] }], "scene": 0,
                 "buffers": [{ "uri": "chair.bin", "byteLength": 4 }], "images": [{ "uri": "textures/wood.png" }] });
@@ -191,8 +122,8 @@ fn models_are_checked_and_packed() {
 
 #[test]
 fn a_sky_becomes_a_picture() {
-    let world = World::new(|folder| {
-        let sky = image::Rgb32FImage::from_fn(64, 32, |x, _| Rgb([x as f32 / 8.0, 0.5, 0.2]));
+    let world = world(|folder| {
+        let sky = image::Rgb32FImage::from_fn(64, 32, |x, _| image::Rgb([x as f32 / 8.0, 0.5, 0.2]));
         image::DynamicImage::ImageRgb32F(sky).save(folder.join("noon.hdr")).unwrap();
     });
     let checked = world.check("noon", &Options::default());
@@ -206,7 +137,7 @@ fn a_sky_becomes_a_picture() {
 
 #[test]
 fn a_project_is_connected_once() {
-    let world = World::new(|_| {});
+    let world = world(|_| {});
     let db = world.db.lock().unwrap();
     assert!(store::connect(&db, "aRealEngine", world.project.path(), None).is_err());
     assert!(store::connect(&db, "aRealEngine", world.files.path(), None).is_err(), "no project.ron");

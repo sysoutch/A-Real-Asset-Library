@@ -20,6 +20,7 @@ import { INSPECTOR, isInspectorOpen, useLayout } from "@/stores/layout";
 import { findRoot, useLibraries } from "@/stores/libraries";
 import { Note } from "@/features/organize/note";
 import { Connections } from "@/features/programs/connections";
+import { OpenChoices, usePrograms } from "@/features/programs/open-choices";
 import { Organize } from "@/features/organize/organize";
 import { useCollections } from "@/stores/collections";
 import { Maps } from "./maps";
@@ -154,6 +155,7 @@ function One({ id }: { id: number }) {
   useEffect(() => setChosen(null), [id]);
   const version = useLibraries((now) => now.version);
   const root = useLibraries((now) => findRoot(now.libraries, asset?.rootId));
+  const programs = usePrograms(asset ?? undefined);
   useEffect(() => {
     let current = true;
     api.assetDetails(id).then(
@@ -206,11 +208,24 @@ function One({ id }: { id: number }) {
               <FolderOpen size={16} />
             </Button>
           </Tooltip>
-          <Tooltip text="Open in its program">
-            <Button variant="ghost" size="icon" aria-label="Open in its program" disabled={asset.missing} onClick={() => void attempt(() => api.openFile(asset.id))}>
-              <ArrowSquareOut size={16} />
-            </Button>
-          </Tooltip>
+          {programs.length > 0 && !asset.missing ? (
+            <Menu
+              align="end"
+              trigger={
+                <Button variant="ghost" size="icon" aria-label="Open in a program" title="Open in a program">
+                  <ArrowSquareOut size={16} />
+                </Button>
+              }
+            >
+              <OpenChoices asset={asset} />
+            </Menu>
+          ) : (
+            <Tooltip text="Open in its program">
+              <Button variant="ghost" size="icon" aria-label="Open in its program" disabled={asset.missing} onClick={() => void attempt(() => api.openFile(asset.id))}>
+                <ArrowSquareOut size={16} />
+              </Button>
+            </Tooltip>
+          )}
           <Tooltip text="Copy path">
             <Button variant="ghost" size="icon" aria-label="Copy path" onClick={() => void copyPaths([asset.id])}>
               <Copy size={16} />

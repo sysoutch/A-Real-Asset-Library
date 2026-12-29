@@ -13,7 +13,7 @@ use quarry_core::maps::Map;
 use quarry_core::marks::{Marks, TagCount};
 use quarry_core::thumbs::Drawn;
 use quarry_core::unity::Dress;
-use quarry_core::{assets, collections, copies, libraries, marks, materials, measured, models, thumbs, Error, Result};
+use quarry_core::{assets, collections, copies, libraries, marks, materials, measured, thumbs, Error, Result};
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeBody, Request};
 use tauri::{AppHandle, State, WebviewWindow};
@@ -157,14 +157,7 @@ pub fn spare_copies(app: State<App>, ids: Vec<i64>) -> Result<(i64, i64)> {
 /// The materials that a Unity pack gives a model. None if it is not in such a pack.
 #[tauri::command(async)]
 pub fn model_dress(app: State<App>, id: i64) -> Result<Vec<Dress>> {
-    let (root_id, root, path, scanned) = assets::place(&app.db(), id)?;
-    // Only models that Unity has seen have this file.
-    if !std::fs::exists(format!("{}.meta", path.display())).unwrap_or(false) {
-        return Ok(Vec::new());
-    }
-    let pack = app.pack(root_id, &root, scanned);
-    let names = models::material_names(&path).unwrap_or_default();
-    Ok(pack.get().map(|index| index.dress(&root, &path, &names)).unwrap_or_default())
+    app.dress(id)
 }
 
 /// Whether the viewer still has to make the picture of a model.

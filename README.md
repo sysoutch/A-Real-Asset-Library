@@ -2,11 +2,11 @@
 
 A desktop app for people who work with 3D assets. It finds the models, textures, HDRIs, sounds and scenes in your
 folders, puts the textures of a material together, says what is inside of models, finds duplicates, and lets you browse,
-search and filter all of it. Favorites, tags, notes, collections and projects keep it in order. Connect a project of A Real Engine, and Quarry
-prepares models, materials, textures and skies and imports them into it. Your files stay where they
-are and are never changed.
+search and filter all of it. Favorites, tags, notes, collections and projects keep it in order. Connect a project of A Real
+Engine, Unity or Unreal, or a folder for Blender, and Quarry prepares models, materials, textures and skies and imports
+them into it. Your files stay where they are and are never changed.
 
-Phases 1 to 5 of 8 are done. What comes next is in [docs/roadmap.md](docs/roadmap.md).
+Phases 1 to 6 of 8 are done. What comes next is in [docs/roadmap.md](docs/roadmap.md).
 
 ## Run it
 
@@ -25,6 +25,8 @@ cargo test             # scanning, grouping, materials, models, duplicates, sear
 npm test               # formatting, folder trees, camera of the viewer
 npm run typecheck
 ```
+
+The tests with Blender and Unreal run where those are installed, and take a few seconds each.
 
 Set `QUARRY_DATA` to a folder to run with a separate database, for example to try something without touching your own
 libraries. Without it, the data is in `%LOCALAPPDATA%\ch.sysout.quarry`.

@@ -1,24 +1,50 @@
 //! An import from start to end: check, plan, write, remember.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::MutexGuard;
 
+use quarry_core::export::folder_name;
 use quarry_core::formats::{Family, Format};
 use quarry_core::maps::Map;
-use quarry_core::Result;
+use quarry_core::unity::Dress;
+use quarry_core::{Error, Result};
+use rayon::prelude::*;
 use rusqlite::Connection as Db;
 use serde::Serialize;
 
-use crate::plan::{Finding, Names, Plan, PlannedFile};
+use crate::convert::{convert, Conversion};
+use crate::gltf::Document;
+use crate::plan::{Finding, Make, Names, Plan, PlannedFile};
 use crate::run::run;
 use crate::store::{self, Connection, Import, Status};
-use crate::textures::look_ahead;
-use crate::{by_id, Existing, Item, Options};
+use crate::unreal::{grow, Growth};
+use crate::textures::{look_ahead, Asset, Look};
+use crate::{by_id, Existing, Helper, Item, Options, Program, BLENDER};
 
-/// How to get at the database. It is asked for again and again, so that nobody else has
-/// to wait while files are written.
-pub type Library<'a> = dyn Fn() -> MutexGuard<'a, Db> + 'a;
+/// What an import needs to know from the rest of Quarry.
+pub struct Library<'a> {
+    /// The database. It is asked for again and again, so that nobody else has to wait
+    /// while files are written.
+    pub db: &'a dyn Fn() -> MutexGuard<'a, Db>,
+    /// What the pack around a model says about its materials.
+    pub dress: &'a dyn Fn(i64) -> Vec<Dress>,
+    /// The small picture of an asset, if there is one.
+    pub picture: &'a dyn Fn(i64) -> Option<Vec<u8>>,
+    /// Converts files if it is there.
+    pub blender: Option<PathBuf>,
+    /// For pictures out of glTF files. Nothing in it is needed after an import.
+    pub unpacked: PathBuf,
+}
+
+/// Everything that is looked up before the plans.
+struct Start {
+    connection: Connection,
+    items: Vec<Item>,
+    earlier: Vec<Import>,
+    options: Options,
+}
 
 /// What an import does with an asset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -51,6 +77,13 @@ pub struct Checked {
     plan: Plan,
 }
 
+impl Checked {
+    /// Something will be written for it.
+    fn is_wanted(&self) -> bool {
+        !matches!(self.action, Action::Skip | Action::Impossible)
+    }
+}
+
 fn action(status: Option<Status>, options: &Options) -> Action {
     match (status, options.existing) {
         (None | Some(Status::Removed), _) => Action::Add,
@@ -62,18 +95,20 @@ fn action(status: Option<Status>, options: &Options) -> Action {
     }
 }
 
-fn uses(item: &Item) -> Vec<&'static str> {
+fn uses(item: &Item, program: &dyn Program) -> Vec<&'static str> {
     let details = &item.details;
-    let has = |wanted: Map| {
-        details.textures.iter().any(|map| !map.missing && map.map.parts().iter().any(|(_, part)| *part == wanted))
-    };
-    let is_picture = !details.textures.is_empty()
+    let own = details.textures.iter().filter(|map| !map.missing).map(|map| map.map);
+    let of_looks = item.looks.iter().flat_map(|look| look.textures.iter().map(|(map, ..)| *map));
+    let maps: Vec<Map> = own.chain(of_looks).collect();
+    let has = |wanted: Map| maps.iter().any(|map| map.parts().iter().any(|(_, part)| *part == wanted));
+    let is_picture = !maps.is_empty()
         || Format::from_id(&details.asset.format).is_some_and(|format| format.family == Family::Picture);
     let all = [
         ("largest", is_picture),
         ("normals", has(Map::Normal)),
-        ("transparency", has(Map::Opacity)),
-        ("depth", has(Map::Height)),
+        // What a model came with says itself what its opacity means.
+        ("transparency", has(Map::Opacity) && item.looks.is_empty()),
+        ("depth", has(Map::Height) && program.has_heights()),
     ];
     all.into_iter().filter(|(_, used)| *used).map(|(name, _)| name).collect()
 }
@@ -87,6 +122,7 @@ fn plan_all(connection: &Connection, items: &[Item], earlier: Vec<Import>, optio
     };
     let wanted: Vec<&Item> = items.iter().filter(|item| action_of(item, &earlier) != Action::Skip).collect();
     look_ahead(&wanted, options);
+    let mut helper = program.helper().filter(|helper| is_needed(helper, &connection.path));
     let mut all = Vec::with_capacity(items.len());
     for item in items {
         let asset = &item.details.asset;
@@ -95,13 +131,15 @@ fn plan_all(connection: &Connection, items: &[Item], earlier: Vec<Import>, optio
         let status = import.as_ref().map(|import| import.status);
         let places = import.filter(|_| action != Action::Copy).map(|import| import.targets);
         names.replace(places.unwrap_or_default().into_iter().collect());
-        let plan = match action {
+        let mut plan = match action {
             Action::Skip => Plan::default(),
             // One broken file should not stop all the others.
             _ => program.plan(item, options, &mut names).unwrap_or_else(|error| Plan::blocked(error.to_string())),
         };
         if plan.is_blocked() {
             action = Action::Impossible;
+        } else if let Some(helper) = helper.take_if(|_| action != Action::Skip) {
+            plan.info(format!("Quarry also puts {} into the project. It makes the materials there.", helper.path));
         }
         all.push(Checked {
             id: asset.id,
@@ -111,28 +149,114 @@ fn plan_all(connection: &Connection, items: &[Item], earlier: Vec<Import>, optio
             action,
             findings: plan.findings.clone(),
             files: plan.files(),
-            uses: uses(item),
+            uses: uses(item, program),
             plan,
         });
     }
     Ok(all)
 }
 
-fn gather(library: &Library, connection: i64, ids: &[i64]) -> Result<(Connection, Vec<Item>, Vec<Import>)> {
-    let db = library();
+fn dress(item: &mut Item, library: &Library) {
+    let dresses = (library.dress)(item.details.asset.id);
+    item.looks = dresses.iter().map(|dress| Look::of_dress(dress, &item.details.root)).collect();
+}
+
+/// Starts a program with an asset. `workshop` is a folder of its own for it.
+pub fn show(library: &Library, program: &dyn Program, path: &Path, id: i64, workshop: &Path) -> Result<()> {
+    let mut item = store::items(&(library.db)(), &[id])?.remove(0);
+    dress(&mut item, library);
+    let asset = Asset::of(&item);
+    if let Some(finding) = asset.unusable().and_then(|plan| plan.findings.into_iter().next()) {
+        return Err(Error::Invalid(finding.text));
+    }
+    let Some(format) = asset.format else { return Err(Error::Invalid("This format is not known.".into())) };
+    std::fs::create_dir_all(workshop).map_err(|error| Error::file("create the folder", workshop, error))?;
+    let options = Options { blender: library.blender.is_some(), ..Options::default() };
+    let mut command = if program.about().id == BLENDER && format.id != "blend" {
+        // It has its own importers, and Quarry knows more about materials than some files do.
+        Conversion::model(&item, &asset, "", false, &options, &mut Plan::default()).open(path, workshop)?
+    } else {
+        let ending = program.bridge().filter(|_| !program.shows(format));
+        let file = match (ending, &library.blender) {
+            (Some(ending), Some(blender)) => {
+                let make = match item.looks.is_empty() {
+                    true => Conversion::plain(&item, &asset, ending, true),
+                    false => Conversion::model(&item, &asset, ending, false, &options, &mut Plan::default()),
+                };
+                convert(blender, &[(&make, None)], workshop, &AtomicBool::new(false), &mut |_| {})?;
+                let file = workshop.join(format!("{}{ending}", folder_name(asset.name)));
+                make.take(&file)?;
+                file
+            }
+            _ => asset.main.clone(),
+        };
+        program.show(path, &file, workshop)?
+    };
+    command.spawn().map(drop).map_err(|error| Error::file("start", path, error))
+}
+
+/// Puts the file into the project that a program needs there. Somebody who changed it
+/// keeps their own, unless this one is newer.
+fn help(helper: &Helper, project: &Path) -> Result<()> {
+    if !is_needed(helper, project) {
+        return Ok(());
+    }
+    let path = project.join(helper.path);
+    let problem = |error: std::io::Error| Error::file("write", &path, error);
+    std::fs::create_dir_all(path.parent().unwrap_or(project)).map_err(problem)?;
+    std::fs::write(&path, helper.text).map_err(problem)
+}
+
+/// The first line of a helper has its version.
+fn is_needed(helper: &Helper, project: &Path) -> bool {
+    let there = std::fs::read_to_string(project.join(helper.path)).ok();
+    there.is_none_or(|there| there.lines().next() != helper.text.lines().next())
+}
+
+fn gather(library: &Library, connection: i64, ids: &[i64], options: &Options) -> Result<Start> {
+    let db = (library.db)();
     let connection = store::connection(&db, connection)?;
-    let items = store::items(&db, ids)?;
+    let mut items = store::items(&db, ids)?;
     let mut earlier = Vec::new();
     for &id in ids {
         earlier.extend(store::import_of(&db, &connection, id)?);
     }
-    Ok((connection, items, earlier))
+    let chosen = store::chosen(&db, by_id(&connection.program)?)?;
+    drop(db);
+    let unpacks = by_id(&connection.program)?.unpacks();
+    let unpacked = library.unpacked.as_path();
+    items.par_iter_mut().for_each(|item| {
+        if unpacks && ["glb", "gltf"].contains(&item.details.asset.format.as_str()) {
+            // A broken file is something for the plan to say.
+            item.looks = Document::looks(item, unpacked).unwrap_or_default();
+        }
+    });
+    for item in &mut items {
+        // Other formats bring their own materials.
+        if ["fbx", "obj"].contains(&item.details.asset.format.as_str()) {
+            dress(item, library);
+        }
+    }
+    let options = Options { blender: library.blender.is_some(), chosen, ..options.clone() };
+    Ok(Start { connection, items, earlier, options })
+}
+
+/// The plan with all files that other programs made in the meantime.
+fn settle(plan: &Plan) -> Result<Plan> {
+    let mut settled = Plan::default();
+    for step in &plan.steps {
+        match &step.make {
+            Make::Grown(growth) => settled.steps.extend(growth.steps()?),
+            _ => settled.steps.push(step.clone()),
+        }
+    }
+    Ok(settled)
 }
 
 /// What an import would do. Only reads.
 pub fn check(library: &Library, connection: i64, ids: &[i64], options: &Options) -> Result<Vec<Checked>> {
-    let (connection, items, earlier) = gather(library, connection, ids)?;
-    plan_all(&connection, &items, earlier, options)
+    let start = gather(library, connection, ids, options)?;
+    plan_all(&start.connection, &start.items, start.earlier, &start.options)
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -147,21 +271,59 @@ pub struct Report {
 }
 
 /// Imports assets one after the other. Whatever happens to one, the others are done.
-/// `on_progress` gets how many are done, and the name of the next one.
+/// `on_progress` gets how much is done, of how much, and what comes next.
 pub fn import(
     library: &Library,
     connection: i64,
     ids: &[i64],
     options: &Options,
     stop: &AtomicBool,
-    on_progress: &dyn Fn(usize, &str),
+    on_progress: &dyn Fn(usize, usize, &str),
 ) -> Result<Report> {
-    let (connection, items, earlier) = gather(library, connection, ids)?;
-    let checked = plan_all(&connection, &items, earlier, options)?;
-    store::keep_options(&library(), connection.id, options)?;
+    let Start { connection, items, earlier, options } = gather(library, connection, ids, options)?;
+    let checked = plan_all(&connection, &items, earlier, &options)?;
+    store::keep_options(&(library.db)(), connection.id, &options)?;
     let mut report = Report::default();
+
+    let wanted = || checked.iter().filter(|one| one.is_wanted()).flat_map(|one| one.plan.steps.iter().map(|step| (one.id, step)));
+    let conversions: Vec<(i64, &Conversion)> = wanted()
+        .filter_map(|(id, step)| match &step.make {
+            Make::Converted(conversion) => Some((id, conversion.as_ref())),
+            Make::Grown(growth) => Some((id, growth.conversion()?)),
+            _ => None,
+        })
+        .collect();
+    let growths: Vec<&Growth> = wanted()
+        .filter_map(|(_, step)| if let Make::Grown(growth) = &step.make { Some(growth.as_ref()) } else { None })
+        .collect();
+    let before = conversions.len() + growths.len();
+    let total = before + items.len();
+    // Has to live until the files are in their places.
+    let workshop = tempfile::tempdir().map_err(|error| Error::File(format!("Could not make a folder for conversions: {error}")))?;
+    if let (Some(blender), false) = (&library.blender, conversions.is_empty()) {
+        on_progress(0, total, "Starting Blender");
+        let all: Vec<_> = conversions.iter().map(|(id, conversion)| (*conversion, (library.picture)(*id))).collect();
+        let mut on_start = |at: usize| on_progress(at, total, &format!("Blender works on {}", conversions[at].1.name()));
+        if !convert(blender, &all, workshop.path(), stop, &mut on_start)? {
+            report.stopped = true;
+            return Ok(report);
+        }
+    }
+    if !growths.is_empty() {
+        let editor = by_id(&connection.program)?.installation_for(&connection.path, options.chosen.clone())?;
+        let done = conversions.len();
+        on_progress(done, total, "Starting Unreal, which takes about half a minute");
+        let mut on_start = |at: usize| on_progress(done + at, total, &format!("Unreal works on {}", growths[at].name()));
+        if !grow(&editor, &growths, workshop.path(), stop, &mut on_start)? {
+            report.stopped = true;
+            return Ok(report);
+        }
+    }
+    if let Some(helper) = by_id(&connection.program)?.helper().filter(|_| checked.iter().any(Checked::is_wanted)) {
+        help(&helper, &connection.path)?;
+    }
     for (at, (item, checked)) in items.iter().zip(&checked).enumerate() {
-        on_progress(at, &checked.name);
+        on_progress(before + at, total, &checked.name);
         if stop.load(Ordering::Relaxed) {
             report.stopped = true;
             break;
@@ -175,13 +337,16 @@ pub fn import(
             report.failed.push((checked.name.clone(), why.map_or_else(String::new, |why| why.text.clone())));
             continue;
         }
-        let done = run(&checked.plan, &connection.path, stop)
-            .and_then(|done| if done { store::prints(item, &checked.plan, &connection.path).map(Some) } else { Ok(None) });
+        let done = settle(&checked.plan).and_then(|plan| {
+            let files = plan.steps.len();
+            let done = run(&plan, &connection.path, stop)?;
+            Ok(if done { Some((store::prints(item, &plan, &connection.path)?, files)) } else { None })
+        });
         match done {
-            Ok(Some(prints)) => {
+            Ok(Some((prints, files))) => {
                 let updated = matches!(checked.action, Action::Update | Action::Replace);
-                store::remember(&mut library(), &connection, item, prints, updated)?;
-                report.files += checked.plan.steps.len();
+                store::remember(&mut (library.db)(), &connection, item, prints, updated)?;
+                report.files += files;
                 *(if updated { &mut report.updated } else { &mut report.imported }) += 1;
             }
             Ok(None) => {
@@ -189,11 +354,12 @@ pub fn import(
                 break;
             }
             Err(error) => {
-                store::write_history(&library(), connection.id, &checked.name, "failed", &error.to_string())?;
+                store::write_history(&(library.db)(), connection.id, &checked.name, "failed", &error.to_string())?;
                 report.failed.push((checked.name.clone(), error.to_string()));
             }
         }
     }
-    on_progress(ids.len(), "");
+    std::fs::remove_dir_all(&library.unpacked).ok();
+    on_progress(total, total, "");
     Ok(report)
 }

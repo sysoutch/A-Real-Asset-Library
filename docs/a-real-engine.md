@@ -52,7 +52,7 @@ Documented in the models guide, "What is read", and checked in `real_engine/src/
 
 | Topic | Rule |
 | --- | --- |
-| Format | Only glTF 2.0. FBX, OBJ, STL, USD and BLEND have to be converted first |
+| Format | Only glTF 2.0. FBX, OBJ, STL, USD and BLEND become GLB through Blender, if it is installed |
 | Units | Meters, Y up, as glTF says |
 | Read | Meshes, names, hierarchy, bones, animations, vertex colors, metal/rough materials |
 | Not read | Shape keys, lights, cameras |

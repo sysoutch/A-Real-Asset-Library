@@ -5,25 +5,34 @@
 //! replaced without being asked for, and a failed import leaves nothing behind.
 
 mod a_real_engine;
+mod blender;
+pub mod convert;
 pub mod gltf;
 pub mod import;
 mod installed;
+mod openers;
+mod outside;
 pub mod pictures;
 pub mod plan;
 pub mod run;
 pub mod store;
-mod textures;
+pub mod textures;
+mod unity;
+mod unreal;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use quarry_core::assets::Details;
+use quarry_core::formats::Format;
 use quarry_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 
+pub use blender::BLENDER;
 pub use installed::Installation;
 use plan::{Names, Plan};
+use textures::Look;
 
 /// What does not change about a program.
 #[derive(Debug, Serialize)]
@@ -32,10 +41,14 @@ pub struct About {
     /// Its name in the database.
     pub id: &'static str,
     pub name: &'static str,
-    /// The newest version that this was tried with, by its first two numbers.
+    /// The newest version that this was tried with, by its first two numbers. Empty if
+    /// nobody could try it yet.
     pub tested: &'static str,
-    /// What a project of it is, for whoever has to pick one.
-    pub project: &'static str,
+    /// What a project of it is, for whoever has to pick one. `None` if Quarry imports
+    /// nothing into its projects, and only opens files in it.
+    pub project: Option<&'static str>,
+    /// What is left to do in the program after an import.
+    pub after: Option<&'static str>,
 }
 
 /// How to import. What an asset has no use for is ignored.
@@ -52,6 +65,12 @@ pub struct Options {
     pub depth: f32,
     /// What to do with assets that are in the project already, and up to date or changed there.
     pub existing: Existing,
+    /// There is a Blender that can convert files. Nothing that the user chooses here.
+    #[serde(skip)]
+    pub blender: bool,
+    /// The installation of the program that the user picked.
+    #[serde(skip)]
+    pub chosen: Option<PathBuf>,
 }
 
 impl Default for Options {
@@ -63,6 +82,8 @@ impl Default for Options {
             transparency: Transparency::Holes,
             depth: 0.0,
             existing: Existing::Skip,
+            blender: false,
+            chosen: None,
         }
     }
 }
@@ -101,6 +122,17 @@ pub struct Item {
     pub details: Details,
     /// Files that a model names and that are elsewhere, by their names in small letters.
     pub links: HashMap<String, PathBuf>,
+    /// What a pack around a model says about its materials.
+    pub looks: Vec<Look>,
+    pub tags: Vec<String>,
+    pub note: String,
+}
+
+/// A file that a program needs once in a project, to understand what Quarry writes.
+pub struct Helper {
+    /// Below the project, with `/`.
+    pub path: &'static str,
+    pub text: &'static str,
 }
 
 /// A project that a program can open.
@@ -123,17 +155,71 @@ pub trait Program: Send + Sync {
     }
 
     /// The project at this place, if there is one.
-    fn project(&self, path: &Path) -> Result<Found>;
+    fn project(&self, path: &Path) -> Result<Found> {
+        Err(Error::Invalid(format!("Quarry imports nothing into {}.", path.display())))
+    }
+
+    /// The installation that a project was made with, if that matters.
+    fn installation_for(&self, _project: &Path, chosen: Option<PathBuf>) -> Result<PathBuf> {
+        let about = self.about();
+        let lost = || format!("{} was not found on this computer. Choose where it is in the settings.", about.name);
+        chosen.ok_or_else(|| Error::NotFound(lost()))
+    }
+
+    /// Whether height maps are used, which need a depth.
+    fn has_heights(&self) -> bool {
+        true
+    }
+
+    /// Whether the materials inside of glTF files are wanted as textures of their own.
+    fn unpacks(&self) -> bool {
+        false
+    }
+
+    fn helper(&self) -> Option<Helper> {
+        None
+    }
 
     /// What has to be done for an import, and what the user should know about it.
     /// Only reads.
-    fn plan(&self, item: &Item, options: &Options, names: &mut Names) -> Result<Plan>;
+    fn plan(&self, _item: &Item, _options: &Options, _names: &mut Names) -> Result<Plan> {
+        Ok(Plan::blocked("Quarry imports nothing into this program."))
+    }
 
-    fn open(&self, program: &Path, project: &Path) -> Command;
+    fn open(&self, program: &Path, _project: &Path) -> Command {
+        Command::new(program)
+    }
+
+    /// Whether [`Program::show`] can open such a file.
+    fn shows(&self, _format: &Format) -> bool {
+        false
+    }
+
+    /// What Blender should turn models into that the program cannot open itself.
+    fn bridge(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Starts the program with a file in it, in a scene that is not saved yet.
+    /// `workshop` is a folder that stays while the program runs.
+    fn show(&self, program: &Path, file: &Path, _workshop: &Path) -> Result<Command> {
+        let mut command = Command::new(program);
+        command.arg(file);
+        Ok(command)
+    }
 }
 
 pub fn all() -> &'static [&'static dyn Program] {
-    &[&a_real_engine::ARealEngine]
+    static ALL: [&dyn Program; 7] = [
+        &a_real_engine::ARealEngine,
+        &blender::Blender,
+        &unity::Unity,
+        &unreal::Unreal,
+        &openers::CINEMA_4D,
+        &openers::MAX,
+        &openers::SKETCHUP,
+    ];
+    &ALL
 }
 
 pub fn by_id(id: &str) -> Result<&'static dyn Program> {
